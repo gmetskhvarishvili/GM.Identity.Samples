@@ -1560,8 +1560,8 @@
         <member name="P:GM.Identity.Sample.API.Users.CreateUserModel.PersonalInfo">
             <summary>Optional personal details, stored 1:1 with the user.</summary>
         </member>
-        <member name="P:GM.Identity.Sample.API.Users.CreateUserModel.ProfileImageKey">
-            <summary>Storage key of the user's profile image (e.g. an object key in blob storage), if any.</summary>
+        <member name="P:GM.Identity.Sample.API.Users.CreateUserModel.ProfileImageFileId">
+            <summary>File id of the user's profile image in file storage (a GM.FileStorage file id), if any.</summary>
         </member>
         <member name="T:GM.Identity.Sample.API.Users.CreateUserPersonalInfoModel">
             <summary>Personal details supplied when creating a user; stored 1:1 with the user.</summary>
@@ -1727,8 +1727,11 @@
         <member name="P:GM.Identity.Sample.API.Users.UpdateUserModel.PersonalInfo">
             <summary>Optional personal details, stored 1:1 with the user.</summary>
         </member>
-        <member name="P:GM.Identity.Sample.API.Users.UpdateUserModel.ProfileImageKey">
-            <summary>Storage key of the user's profile image. Omit to keep it; send empty to clear it.</summary>
+        <member name="P:GM.Identity.Sample.API.Users.UpdateUserModel.ProfileImageFileId">
+            <summary>
+            File id of the user's profile image in file storage (a GM.FileStorage file id). Omit to keep it; send
+            <c>00000000-0000-0000-0000-000000000000</c> to clear it.
+            </summary>
         </member>
         <member name="T:GM.Identity.Sample.API.Users.UpdateUserPasswordModel">
             <summary>Update user password model.</summary>
@@ -1805,8 +1808,8 @@
         <member name="P:GM.Identity.Sample.API.Users.UserDetailsModel.PersonalInfo">
             <summary>Optional personal details, stored 1:1 with the user.</summary>
         </member>
-        <member name="P:GM.Identity.Sample.API.Users.UserDetailsModel.ProfileImageKey">
-            <summary>Storage key of the user's profile image (e.g. an object key in blob storage), if any.</summary>
+        <member name="P:GM.Identity.Sample.API.Users.UserDetailsModel.ProfileImageFileId">
+            <summary>File id of the user's profile image in file storage (a GM.FileStorage file id), if any.</summary>
         </member>
         <member name="T:GM.Identity.Sample.API.Users.UserModel">
             <summary>User model.</summary>
@@ -1823,8 +1826,8 @@
         <member name="P:GM.Identity.Sample.API.Users.UserModel.PersonalInfo">
             <summary>Optional personal details, stored 1:1 with the user.</summary>
         </member>
-        <member name="P:GM.Identity.Sample.API.Users.UserModel.ProfileImageKey">
-            <summary>Storage key of the user's profile image (e.g. an object key in blob storage), if any.</summary>
+        <member name="P:GM.Identity.Sample.API.Users.UserModel.ProfileImageFileId">
+            <summary>File id of the user's profile image in file storage (a GM.FileStorage file id), if any.</summary>
         </member>
         <member name="T:GM.Identity.Sample.API.Users.UserPersonalInfoModel">
             <summary>A user's optional personal details, carried 1:1 with the user.</summary>

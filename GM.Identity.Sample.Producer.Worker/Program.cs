@@ -3,12 +3,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
+using GM.EntityFramework.Domain.Common;
+using GM.EntityFramework.Persistence.Infrastructure;
 using GM.Identity.Sample.Infrastructure;
 using GM.Identity.Sample.Persistence;
 using GM.Identity.Sample.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
 
 var builder = Host.CreateApplicationBuilder(args);
+
+// No request and no caller here: the worker relays the outbox and runs migrations/seeding as the system, so the
+// ApplicationDbContext's actor (tenant filter, audit stamps) is the "nobody" actor.
+builder.Services.AddSingleton<ICurrentActor>(NullCurrentActor.Instance);
 
 builder.Services.AddProducerWorkerInfrastructure(builder.Configuration);
 builder.Services.AddPersistence(builder.Configuration, runOutboxRelay: true);

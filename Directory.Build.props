@@ -31,14 +31,4 @@
     <NoWarn>$(NoWarn);CA1848;S6964;S101</NoWarn>
   </PropertyGroup>
 
-  <!--
-    Security pins for vulnerable transitive packages (NuGet audit fails the restore under
-    TreatWarningsAsErrors). Microsoft.Bcl.Cryptography arrives through GM.Identity ->
-    Microsoft.IdentityModel.Tokens, whose newest release still asks for 10.0.2 (GHSA-jhxf-6qff-p2jg).
-    Drop a pin once the package that brings it in requires a patched version itself.
-  -->
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-  </ItemGroup>
-
 </Project>

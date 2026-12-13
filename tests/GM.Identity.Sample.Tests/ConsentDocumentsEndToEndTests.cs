@@ -1,6 +1,7 @@
 using GM.Exceptions;
 using GM.Identity.Sample.Application.ConsentDocuments.Commands.AddConsentDocumentVersion;
 using GM.Identity.Sample.Application.ConsentDocuments.Commands.CreateConsentDocument;
+using GM.Identity.Sample.Application.ConsentDocuments.Queries.GetConsentDocumentsList;
 using GM.Identity.Sample.Application.Users.Commands.RecordUserConsent;
 using GM.Identity.Sample.Application.Users.Queries.GetPendingConsents;
 using GM.Identity.Sample.Domain.BoundedContext.ComplianceBoundedContext.ConsentDocumentAggregate;
@@ -139,6 +140,41 @@ public sealed class ConsentDocumentsEndToEndTests : IAsyncLifetime
 
         var pending = Assert.Single(await PendingAsync(), p => p.ConsentType == _consentType);
         Assert.Equal("v2", pending.Version);
+    }
+
+    [Fact]
+    public async Task The_list_filters_by_title_version_and_content()
+    {
+        if (!_infraReady) return;
+
+        var marker = Guid.NewGuid().ToString("N");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new CreateConsentDocumentCommand
+            {
+                ConsentType = _consentType,
+                Title = $"Privacy Notice {marker}",
+                Content = $"We keep your data safe ({marker}).",
+                Version = "v1.0",
+                IsMandatory = false,
+            });
+        }
+
+        // The seeded "Terms of Service" v1 shares the type; each filter must pick out only the new document.
+        Assert.Equal(["v1.0"], await VersionsAsync(q => q.Title = $"privacy NOTICE {marker}")); // contains, any case
+        Assert.Equal(["v1.0"], await VersionsAsync(q => q.Content = marker.ToUpperInvariant()));
+        Assert.Equal(["v1.0"], await VersionsAsync(q => q.Version = "V1.0"));                    // exact, any case
+        Assert.Empty(await VersionsAsync(q => q.Version = "1.0"));                                // not a partial match
+        Assert.Equal(["v1", "v1.0"], (await VersionsAsync(_ => { })).OrderBy(v => v, StringComparer.Ordinal));
+    }
+
+    private async Task<string[]> VersionsAsync(Action<GetConsentDocumentsListQuery> filter)
+    {
+        var query = new GetConsentDocumentsListQuery { ConsentType = _consentType, PageSize = 50 };
+        filter(query);
+        using var scope = _factory.Services.CreateScope();
+        var page = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(query);
+        return page.Items.Select(d => d.Version ?? string.Empty).ToArray();
     }
 
     [Fact]

@@ -720,6 +720,15 @@
         <member name="P:GM.Identity.Sample.API.ConsentDocuments.GetConsentDocumentsListModel.ConsentType">
             <summary>The consent type filter.</summary>
         </member>
+        <member name="P:GM.Identity.Sample.API.ConsentDocuments.GetConsentDocumentsListModel.Title">
+            <summary>Text the title contains (case-insensitive).</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.ConsentDocuments.GetConsentDocumentsListModel.Version">
+            <summary>The exact version (case-insensitive), e.g. 1.0.</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.ConsentDocuments.GetConsentDocumentsListModel.Content">
+            <summary>Text the content contains (case-insensitive).</summary>
+        </member>
         <member name="P:GM.Identity.Sample.API.ConsentDocuments.GetConsentDocumentsListModel.IsMandatory">
             <summary>Filter to mandatory (or non-mandatory) documents.</summary>
         </member>

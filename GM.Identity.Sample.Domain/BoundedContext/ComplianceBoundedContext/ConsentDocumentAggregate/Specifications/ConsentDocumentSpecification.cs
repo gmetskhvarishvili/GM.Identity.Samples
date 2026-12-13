@@ -8,7 +8,8 @@ namespace GM.Identity.Sample.Domain.BoundedContext.ComplianceBoundedContext.Cons
 
 public class ConsentDocumentSpecification : BaseSpecification<ConsentDocument>
 {
-    public ConsentDocumentSpecification(Guid? id, string? consentType, bool? isMandatory, bool? isCurrent,
+    public ConsentDocumentSpecification(Guid? id, string? consentType, string? title, string? version, string? content,
+        bool? isMandatory, bool? isCurrent,
         AuditDateRange dateRange, PagingOptions paging, OrderingOptions ordering,
         VisibilityScope visibility = VisibilityScope.VisibleOnly)
     {
@@ -19,6 +20,16 @@ public class ConsentDocumentSpecification : BaseSpecification<ConsentDocument>
 
         if (!string.IsNullOrWhiteSpace(consentType))
             AddCriteria(d => d.ConsentType.ToLower().Contains(consentType.ToLower()));
+
+        if (!string.IsNullOrWhiteSpace(title))
+            AddCriteria(d => d.Title.ToLower().Contains(title.ToLower()));
+
+        // Exact (case-insensitive): a partial match would make "1.0" also find "11.0" or "1.0.1".
+        if (!string.IsNullOrWhiteSpace(version))
+            AddCriteria(d => d.Version.ToLower() == version.ToLower());
+
+        if (!string.IsNullOrWhiteSpace(content))
+            AddCriteria(d => d.Content.ToLower().Contains(content.ToLower()));
 
         if (isMandatory.HasValue)
             AddCriteria(d => d.IsMandatory == isMandatory);

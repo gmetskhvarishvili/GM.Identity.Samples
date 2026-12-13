@@ -17,6 +17,18 @@ public class GetConsentDocumentsListModel : GetBaseListModel
     [Display(ResourceType = typeof(StringResource), Name = "ConsentType")]
     public string? ConsentType { get; set; }
 
+    /// <summary>Text the title contains (case-insensitive).</summary>
+    [Display(ResourceType = typeof(StringResource), Name = "Title")]
+    public string? Title { get; set; }
+
+    /// <summary>The exact version (case-insensitive), e.g. 1.0.</summary>
+    [Display(ResourceType = typeof(StringResource), Name = "Version")]
+    public string? Version { get; set; }
+
+    /// <summary>Text the content contains (case-insensitive).</summary>
+    [Display(ResourceType = typeof(StringResource), Name = "Content")]
+    public string? Content { get; set; }
+
     /// <summary>Filter to mandatory (or non-mandatory) documents.</summary>
     [Display(ResourceType = typeof(StringResource), Name = "IsMandatory")]
     public bool? IsMandatory { get; set; }

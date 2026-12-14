@@ -118,7 +118,7 @@ Dependencies flow inward: Domain has no infrastructure dependencies; Application
 Persistence and Infrastructure implement outward concerns; the APIs are the composition roots.
 `ImplicitUsings` is disabled solution-wide — every file carries explicit `using` directives.
 
-GM.Messaging (5.0) is registered in one call, `services.AddGMOutbox<OutboxMessage, ApplicationDbContext>(configuration,
+GM.Messaging (6.0) is registered in one call, `services.AddGMOutbox<OutboxMessage, ApplicationDbContext>(configuration,
 relay: ...)` in `AddPersistence`: outbox administration, erasure events, the save interceptors on `ApplicationDbContext`
 and the `[SensitiveData]` key ring from `Messaging:SensitiveData`. The outbox relay runs only in the Producer.Worker,
 which calls `AddPersistence(configuration, runOutboxRelay: true)` (plus `AddGMMessaging(configuration)` for RabbitMQ).
@@ -132,6 +132,8 @@ GM.Messaging 4.0 needs no database change, but it declares each exchange with th
 `gm.unrouted`, so messages with no queue bound for them are kept instead of dropped. RabbitMQ won't
 redeclare an existing exchange with a new argument: on a broker that already has the sample's exchanges,
 delete them once (the services recreate them when they start).
+GM.Messaging 6.0's database and broker changes are on the consuming side (the inbox's `ordering_key` column and single
+active consumer on sequential queues). This sample only publishes and maps no inbox, so it needs no migration for 6.0.
 
 Personal data in events is encrypted (since GM.Messaging 4.4): `UserRegistered`'s email, username and phone
 number, `TwoFactorChallengeIssued`'s destination, and the `Subject` of every user event (the username,

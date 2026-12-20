@@ -1742,11 +1742,26 @@
             <c>00000000-0000-0000-0000-000000000000</c> to clear it.
             </summary>
         </member>
+        <member name="T:GM.Identity.Sample.API.Users.UpdateUserPasswordInitModel">
+            <summary>Update user password init model: starts a password change and sends a code to approve it.</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.Users.UpdateUserPasswordInitModel.CurrentPassword">
+            <summary>The user's current password.</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.Users.UpdateUserPasswordInitModel.Password">
+            <summary>The new password, checked against the password rules.</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.Users.UpdateUserPasswordInitModel.ConfirmationType">
+            <summary>Where the code goes: Email (0), SMS (1) or WhatsApp (2). The contact must be confirmed.</summary>
+        </member>
         <member name="T:GM.Identity.Sample.API.Users.UpdateUserPasswordModel">
-            <summary>Update user password model.</summary>
+            <summary>Update user password model: the new password and the code Update User Password Init sent.</summary>
         </member>
         <member name="P:GM.Identity.Sample.API.Users.UpdateUserPasswordModel.Password">
-            <summary>The password.</summary>
+            <summary>The new password (the same one sent to Update User Password Init).</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.Users.UpdateUserPasswordModel.Code">
+            <summary>The one-time code sent to the contact chosen in Update User Password Init.</summary>
         </member>
         <member name="T:GM.Identity.Sample.API.Users.UpdateUserPersonalInfoModel">
             <summary>Personal details supplied when updating a user; stored 1:1 with the user.</summary>
@@ -1965,12 +1980,24 @@
             <param name="cancellationToken"></param>
             <returns>Result</returns>
         </member>
+        <member name="M:GM.Identity.Sample.API.Users.UsersController.UpdateUserPasswordInit(System.Guid,GM.Identity.Sample.API.Users.UpdateUserPasswordInitModel,System.Threading.CancellationToken)">
+            <summary>
+            Update User Password Init: checks the current password and the new one against the password rules, then
+            sends a one-time code to the chosen confirmed contact (email, SMS or WhatsApp). Nothing changes until
+            Update User Password is called with that code.
+            </summary>
+            <param name="id">User Id</param>
+            <param name="request">Current password, new password and where to send the code</param>
+            <param name="cancellationToken"></param>
+            <returns>Result</returns>
+        </member>
         <member name="M:GM.Identity.Sample.API.Users.UsersController.UpdateUserPassword(System.Guid,GM.Identity.Sample.API.Users.UpdateUserPasswordModel,System.Threading.CancellationToken)">
             <summary>
-            Update User Password
+            Update User Password: applies the new password once the code from Update User Password Init checks out.
+            Every session of the user ends.
             </summary>
             <param name="id">User Id to Update</param>
-            <param name="request">User Model to Update</param>
+            <param name="request">The new password and the code</param>
             <param name="cancellationToken"></param>
             <returns>Result</returns>
         </member>

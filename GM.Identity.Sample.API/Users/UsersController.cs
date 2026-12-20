@@ -27,6 +27,7 @@ using GM.Identity.Sample.Application.Users.Commands.RecoverUserPassword;
 using GM.Identity.Sample.Application.Users.Commands.ResetUserPassword;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUser;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUserPassword;
+using GM.Identity.Sample.Application.Users.Commands.UpdateUserPasswordInit;
 using GM.Identity.Sample.Application.Users.Queries.GetPendingConsents;
 using GM.Identity.Sample.Application.Users.Queries.GetUserConsents;
 using GM.Identity.Sample.Application.Users.Queries.GetUserDetails;
@@ -397,10 +398,37 @@ public class UsersController : BaseController
     }
     
     /// <summary>
-    /// Update User Password
+    /// Update User Password Init: checks the current password and the new one against the password rules, then
+    /// sends a one-time code to the chosen confirmed contact (email, SMS or WhatsApp). Nothing changes until
+    /// Update User Password is called with that code.
+    /// </summary>
+    /// <param name="id">User Id</param>
+    /// <param name="request">Current password, new password and where to send the code</param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>Result</returns>
+    [HasPermission(nameof(UpdateUserPasswordInit))]
+    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HttpPost("{id}/Password/Init", Name = nameof(UpdateUserPasswordInit))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateUserPasswordInit(
+        [FromRoute] Guid id,
+        [FromBody] UpdateUserPasswordInitModel request,
+        CancellationToken cancellationToken)
+    {
+        var command = request.Adapt<UpdateUserPasswordInitCommand>();
+        command.Id = id;
+        await Mediator.Send(command, cancellationToken);
+        return Ok();
+    }
+
+    /// <summary>
+    /// Update User Password: applies the new password once the code from Update User Password Init checks out.
+    /// Every session of the user ends.
     /// </summary>
     /// <param name="id">User Id to Update</param>
-    /// <param name="request">User Model to Update</param>
+    /// <param name="request">The new password and the code</param>
     /// <param name="cancellationToken"></param>
     /// <returns>Result</returns>
     [HasPermission(nameof(UpdateUserPassword))]

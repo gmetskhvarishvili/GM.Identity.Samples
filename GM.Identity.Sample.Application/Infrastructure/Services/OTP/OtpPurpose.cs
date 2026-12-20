@@ -13,4 +13,7 @@ public static class OtpPurpose
 
     /// <summary>A one-time code issued for a forgotten-password reset (ResetUserPassword -> RecoverUserPassword).</summary>
     public const string ResetPassword = "ResetPassword";
+
+    /// <summary>A one-time code that approves a password change (UpdateUserPasswordInit -> UpdateUserPassword).</summary>
+    public const string UpdatePassword = "UpdatePassword";
 }

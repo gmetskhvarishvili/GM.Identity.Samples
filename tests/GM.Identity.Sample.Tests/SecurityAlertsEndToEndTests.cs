@@ -1,4 +1,5 @@
 using GM.Identity.Authorization;
+using GM.Identity.Sample.Application.Infrastructure.Services.OTP;
 using GM.Identity.Sample.Application.Users.Commands.SetUserBlock;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUserPassword;
 using GM.Identity.Sample.Domain.BoundedContext.IdentityBoundedContext.UserAggregate;
@@ -26,7 +27,8 @@ public sealed class SecurityAlertsEndToEndTests : IAsyncLifetime
 {
     private const string EventMarker = "SecurityAlertRaisedIntegrationEvent";
 
-    private readonly GmWebApplicationFactory<Program> _factory = new();
+    private readonly GmWebApplicationFactory<Program> _factory =
+        new GmWebApplicationFactory<Program>().ReplaceService<IOTPService>(new FakeOtpService());
     private Guid _userId;
     private bool _infraReady;
 
@@ -80,7 +82,7 @@ public sealed class SecurityAlertsEndToEndTests : IAsyncLifetime
     {
         if (!_infraReady) return;
 
-        await SendAsync(new UpdateUserPasswordCommand { Id = _userId, Password = "Different456!" });
+        await SendAsync(new UpdateUserPasswordCommand { Id = _userId, Password = "Different456!", Code = FakeOtpService.ValidCode });
         Assert.True(await HasSecurityAlertAsync());
     }
 

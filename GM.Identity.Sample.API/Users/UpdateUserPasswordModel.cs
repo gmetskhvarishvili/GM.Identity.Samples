@@ -4,12 +4,15 @@ using GM.Identity.Sample.Common.Resources;
 
 namespace GM.Identity.Sample.API.Users;
 
-/// <summary>Update user password model.</summary>
+/// <summary>Update user password model: the new password and the code Update User Password Init sent.</summary>
 public class UpdateUserPasswordModel
 {
-    /// <summary>The password.</summary>
+    /// <summary>The new password (the same one sent to Update User Password Init).</summary>
     [Display(ResourceType = typeof(StringResource), Name = "Password")]
     public string Password { get; set; } = null!;
+
+    /// <summary>The one-time code sent to the contact chosen in Update User Password Init.</summary>
+    public string Code { get; set; } = null!;
 }
 
 public class UpdateUserPasswordModelValidator : AbstractValidator<UpdateUserPasswordModel>
@@ -17,5 +20,6 @@ public class UpdateUserPasswordModelValidator : AbstractValidator<UpdateUserPass
     public UpdateUserPasswordModelValidator()
     {
         RuleFor(x => x.Password).NotNull().NotEmpty();
+        RuleFor(x => x.Code).NotNull().NotEmpty();
     }
 }

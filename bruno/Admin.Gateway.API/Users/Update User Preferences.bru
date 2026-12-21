@@ -1,0 +1,33 @@
+meta {
+  name: Update User Preferences
+  type: http
+  seq: 35
+}
+
+patch {
+  url: {{adminGateway}}/api/v1/Users/{{userId}}/Preferences
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "language": "en"
+  }
+}
+
+docs {
+  Partial update of a user's language and/or theme; returns all of them. Needs UpdateUserPreferences unless
+  {{userId}} is the caller; the user themself normally uses PATCH /me/preferences. A real language change publishes
+  UserLanguageChanged; a theme change publishes nothing.
+}
+
+tests {
+  test("returns 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+}

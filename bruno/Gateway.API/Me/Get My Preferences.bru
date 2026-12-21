@@ -1,0 +1,35 @@
+meta {
+  name: Get My Preferences
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{gateway}}/me/preferences
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  The signed-in user's language and theme. The user comes from the access token, never from the request.
+  A user who never changed them gets the defaults: language "ka", theme "system" (follow the device setting).
+  
+  Language and theme are not in the access token. Call this after every sign-in and overwrite the values the client
+  cached locally, so a change made on another device shows up here.
+}
+
+tests {
+  test("returns 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("returns language and theme", function () {
+    const body = res.getBody();
+    expect(body.language).to.be.a("string");
+    expect(["system", "light", "dark"]).to.include(body.theme);
+  });
+}

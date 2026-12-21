@@ -1,0 +1,26 @@
+meta {
+  name: Get User Preferences
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{adminGateway}}/api/v1/Users/{{userId}}/Preferences
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+docs {
+  A user's language and theme (defaults "ka" and "system" if never set). Needs GetUserPreferences unless {{userId}}
+  is the caller; the user themself normally uses GET /me/preferences.
+}
+
+tests {
+  test("returns 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+}

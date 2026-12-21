@@ -18,6 +18,7 @@ public static class IdentityTableNames
     // Identity
     public const string Users = "users";
     public const string UserPersonalInfo = "user_personal_info";
+    public const string UserPreferences = "user_preferences";
     public const string UserPasskeys = "user_passkeys";
     public const string PasskeyChallenges = "passkey_challenges";
     public const string TwoFactorAuthTypes = "two_factor_auth_types";

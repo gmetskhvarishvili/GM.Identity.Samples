@@ -43,6 +43,20 @@ Every setting the sample reads, grouped by host. Values shown are the defaults t
 | `RequireNonAlphanumeric` | `false` |
 | `CheckForBreaches` | `false` |
 
+### `Localization` (`LocalizationOptions`)
+
+The languages a user may choose in their preferences (`/me/preferences`). The platform owns this list; the sample reads
+it from configuration through `ISupportedLanguagesProvider`, so a deployment can swap in a platform-API-backed
+provider without touching the endpoints.
+
+| Key | Default |
+|---|---|
+| `DefaultLanguage` | `ka` (a user who never chose a language gets this) |
+| `SupportedLanguages` | `["ka", "ru", "en"]` |
+
+The default must be one of the supported languages; the API refuses to start otherwise. Themes are fixed:
+`system` (follow the device), `light`, `dark`.
+
 ### `Retention` (`RetentionOptions`)
 
 | Key | Default | Meaning |
@@ -125,7 +139,7 @@ Resilience is configured declaratively (`GM.HttpClient`).
 
 `RateLimitPartition` (e.g. `Ip,Endpoint`) sets what the counter is keyed on.
 
-**Route differences:** the public gateway leaves `/connect/*` and registration anonymous and marks `/me`, `/me/sessions` and `/me/permissions` with `AuthorizationPolicy: default`; the admin gateway sets `AuthorizationPolicy: default` on **all** RBAC/admin routes and the same `/me` routes. Neither gateway exposes `/connect/authz/*` (the internal decision service for resource servers). (In dev the cluster allows any server cert via `HttpClient:DangerousAcceptAnyServerCertificate` — remove in production.)
+**Route differences:** the public gateway leaves `/connect/*` and registration anonymous and marks `/me`, `/me/sessions`, `/me/permissions` and `/me/preferences` (GET and PATCH) with `AuthorizationPolicy: default`; the admin gateway sets `AuthorizationPolicy: default` on **all** RBAC/admin routes and the same `/me` routes. Neither gateway exposes `/connect/authz/*` (the internal decision service for resource servers). (In dev the cluster allows any server cert via `HttpClient:DangerousAcceptAnyServerCertificate` — remove in production.)
 
 ---
 

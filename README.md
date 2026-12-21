@@ -67,9 +67,16 @@ sequenceDiagram
 - **`[HasPermission(nameof(Action))]`** gates each management action; the permission name equals the action
   name and is resolved to its id via Redis. There are no separate "me" endpoints: per-user actions marked
   `SelfRouteKey = "id"` let a user act on their own `users/{id}` without the permission, through a client granted
-  only `manage:own-account`. The gateways expose them as `/me`, `/me/sessions` and `/me/permissions`, filling `{id}`
-  from the token, never the request. A front end caches `/me/permissions` and checks it locally to show or hide
+  only `manage:own-account`. The gateways expose them as `/me`, `/me/sessions`, `/me/permissions` and `/me/preferences`, filling
+  `{id}` from the token, never the request. A front end caches `/me/permissions` and checks it locally to show or hide
   actions; the API still enforces every permission.
+- **User preferences** — language (`ka`, `ru`, `en`; default `ka`) and theme (`system`, `light`, `dark`; default
+  `system`) live in their own `user_preferences` table, apart from credentials, and are **not** in the access token.
+  `GET /me/preferences` returns the defaults until the user changes something; `PATCH /me/preferences` takes only
+  the fields that change and returns all of them. A real language change publishes `UserLanguageChanged`
+  (`user.language.changed`); theme changes publish nothing. Clients cache the values, apply a change locally at once
+  and sync it in the background, and re-read `/me/preferences` after every sign-in (overwriting the local copy).
+  Supported languages come from `Localization` (see [configuration](docs/configuration.md)).
 - **`/connect/authz/permission` and `/connect/authz/scope`** are the Identity API's decision service for resource
   servers (the Service API asks "may user X do Y?" by id). The gateways do not expose them.
 - **`[RequiresScope("operation")]`** enforces the OAuth *client* dimension, orthogonally to RBAC: a call is
@@ -226,6 +233,9 @@ curl -k -X POST https://localhost:7225/connect/token \
 curl -k https://localhost:7225/api/v1/Permissions -H 'Authorization: Bearer <access_token>'
 curl -k https://localhost:7225/me                 -H 'Authorization: Bearer <access_token>'
 curl -k https://localhost:7225/me/permissions     -H 'Authorization: Bearer <access_token>'
+curl -k https://localhost:7225/me/preferences     -H 'Authorization: Bearer <access_token>'
+curl -k -X PATCH https://localhost:7225/me/preferences -H 'Authorization: Bearer <access_token>' \
+  -H 'Content-Type: application/json' -d '{"theme":"dark"}'
 
 # refresh grant → rotates and returns a new access + refresh token (the old pair is revoked)
 curl -k -X POST https://localhost:7225/connect/token \

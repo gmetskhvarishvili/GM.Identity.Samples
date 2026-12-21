@@ -48,6 +48,7 @@ These are raised by the Identity service but **no consumer is wired in the sampl
 | `PasswordResetRequestedIntegrationEvent` | `Subject`, `NotificationType` | `ResetUserPassword` | issue + deliver a reset code |
 | `SecurityAlertRaisedIntegrationEvent` | `Subject`, `AlertType` | `QueueSecurityAlertAsync` (lockout, password change, …) | notify the user of a security event |
 | `UserDeletedIntegrationEvent` | `UserId` (envelope) | `DeleteUser` | let downstream systems react to removal |
+| `UserLanguageChangedIntegrationEvent` (`user.language.changed`) | `Language`, `UserId` + `OccurredAtUtc` (envelope) | `UpdateUserPreferences` (PATCH /me/preferences), only when the language actually changes; theme changes publish nothing | send notifications in the user's language |
 
 ## Example chain — account confirmation
 

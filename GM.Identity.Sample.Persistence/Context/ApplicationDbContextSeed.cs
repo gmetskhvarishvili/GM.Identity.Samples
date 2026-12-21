@@ -151,16 +151,19 @@ public class ApplicationDbContextSeed
                 await permissionCache.AddUserRoleAsync(adminUser.Id, adminRole.Id, cancellationToken);
             }
 
-            // 6) Scope-based-authorization demo graph: two operations (read + manage), each in its own
-            // scope, both granted to the default client — so the [RequiresScope]-gated endpoints (read on
-            // GETs, manage on writes) across all controllers are callable with a token from the seeded
-            // client (Client → Scope → Operation). Mirrored to the Redis scope projection.
+            // 6) Scope-based-authorization demo graph: three operations (read, manage, own account), each in
+            // its own scope, all granted to the default client — so the [RequiresScope]-gated endpoints (read on
+            // GETs, manage on writes, own account on a user's own users/{id} calls) across all controllers are
+            // callable with a token from the seeded client (Client → Scope → Operation). A customer-facing
+            // client would get only the own-account scope. Mirrored to the Redis scope projection.
             var scopeGraph = new[]
             {
                 (Operation: ScopeOperations.ReadIdentity, Scope: ScopeOperations.IdentityReadScope,
                     Description: "Read the identity-management API."),
                 (Operation: ScopeOperations.ManageIdentity, Scope: ScopeOperations.IdentityManageScope,
                     Description: "Write to the identity-management API."),
+                (Operation: ScopeOperations.ManageOwnAccount, Scope: ScopeOperations.OwnAccountScope,
+                    Description: "Read and manage the signed-in user's own account."),
             };
 
             foreach (var (operationName, scopeName, description) in scopeGraph)

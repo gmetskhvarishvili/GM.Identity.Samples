@@ -28,6 +28,7 @@ using GM.Identity.Sample.Application.Users.Commands.ResetUserPassword;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUser;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUserPassword;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUserPasswordInit;
+using GM.Identity.Sample.Application.Users.Queries.GetMyPermissions;
 using GM.Identity.Sample.Application.Users.Queries.GetPendingConsents;
 using GM.Identity.Sample.Application.Users.Queries.GetUserConsents;
 using GM.Identity.Sample.Application.Users.Queries.GetUserDetails;
@@ -56,12 +57,17 @@ public class UsersController : BaseController
 {
     // ---- Per-user operations addressed by user id. Identity is a backend service: the caller passes the user
     // id explicitly (never derived from the session), and these are admin-gated like the rest of the API.
-    // Reading/updating a user's own profile, sessions, account deletion and logout are the {id} endpoints below
-    // (GetUserDetails, GetUserSessions, UpdateUser, DeleteUser, DeleteUserSessions/DeleteUserSession). ----
+    // The ones marked SelfRouteKey also serve the user themself: when {id} is the acting user (X-User-Id),
+    // no permission is needed and a client holding only ScopeOperations.ManageOwnAccount may call them. A
+    // gateway exposes them as /me/... by putting the caller's id from the token into the path. Roles and
+    // account state (block, activate, unlock, restore, hide) stay admin-only. ----
+
+    /// <summary>The route value naming the user a per-user action acts on.</summary>
+    private const string SelfRouteKey = "id";
 
     /// <summary>Record a user's acceptance of a consent document (e.g. Terms of Service).</summary>
-    [HasPermission(nameof(RecordUserConsent))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(RecordUserConsent), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpPost("{id}/Consents", Name = nameof(RecordUserConsent))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -80,8 +86,8 @@ public class UsersController : BaseController
     }
 
     /// <summary>List a user's recorded consent acceptances.</summary>
-    [HasPermission(nameof(GetUserConsents))]
-    [RequiresScope(ScopeOperations.ReadIdentity)]
+    [HasPermission(nameof(GetUserConsents), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ReadIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpGet("{id}/Consents", Name = nameof(GetUserConsents))]
     [ProducesResponseType(typeof(IReadOnlyList<UserConsentDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -96,8 +102,8 @@ public class UsersController : BaseController
     /// <summary>
     /// List the mandatory consent documents a user must still accept (never accepted, or an older version).
     /// </summary>
-    [HasPermission(nameof(GetUserPendingConsents))]
-    [RequiresScope(ScopeOperations.ReadIdentity)]
+    [HasPermission(nameof(GetUserPendingConsents), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ReadIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpGet("{id}/Consents/Pending", Name = nameof(GetUserPendingConsents))]
     [ProducesResponseType(typeof(IReadOnlyList<PendingConsentModel>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -177,8 +183,8 @@ public class UsersController : BaseController
     /// Enable or disable a user's second-factor method in one call. Enabling activates it immediately (login then
     /// requires a 2FA challenge); disabling removes it. Both are idempotent.
     /// </summary>
-    [HasPermission(nameof(SetUserTwoFactor))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(SetUserTwoFactor), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpPut("{id}/TwoFactor/{twoFactorAuthTypeId:int}", Name = nameof(SetUserTwoFactor))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -203,8 +209,8 @@ public class UsersController : BaseController
     /// Begin authenticator-app (TOTP) enrolment. Returns the shared secret and the otpauth:// URI to render as
     /// a QR code. The device is pending until confirmed with a code.
     /// </summary>
-    [HasPermission(nameof(SetupUserTotp))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(SetupUserTotp), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpPost("{id}/Totp/Setup", Name = nameof(SetupUserTotp))]
     [ProducesResponseType(typeof(SetupUserTotpResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -215,8 +221,8 @@ public class UsersController : BaseController
     }
 
     /// <summary>Confirm a pending authenticator-app enrolment with a code from the app (activates it).</summary>
-    [HasPermission(nameof(ConfirmUserTotp))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(ConfirmUserTotp), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpPost("{id}/Totp/Confirm", Name = nameof(ConfirmUserTotp))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -228,8 +234,8 @@ public class UsersController : BaseController
     }
 
     /// <summary>Register a WebAuthn passkey for a user (stores the credential's public key).</summary>
-    [HasPermission(nameof(RegisterPasskey))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(RegisterPasskey), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpPost("{id}/Passkeys", Name = nameof(RegisterPasskey))]
     [ProducesResponseType(typeof(Guid), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -247,8 +253,8 @@ public class UsersController : BaseController
     }
 
     /// <summary>Remove a user's authenticator-app (TOTP) device.</summary>
-    [HasPermission(nameof(DisableUserTotp))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(DisableUserTotp), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpDelete("{id}/Totp", Name = nameof(DisableUserTotp))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> DisableUserTotp([FromRoute] Guid id, CancellationToken cancellationToken)
@@ -381,8 +387,8 @@ public class UsersController : BaseController
     /// <param name="request">User Model to Update</param>
     /// <param name="cancellationToken"></param>
     /// <returns>Result</returns>
-    [HasPermission(nameof(UpdateUser))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(UpdateUser), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpPut("{id}", Name = nameof(UpdateUser))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -406,8 +412,8 @@ public class UsersController : BaseController
     /// <param name="request">Current password, new password and where to send the code</param>
     /// <param name="cancellationToken"></param>
     /// <returns>Result</returns>
-    [HasPermission(nameof(UpdateUserPasswordInit))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(UpdateUserPasswordInit), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpPost("{id}/Password/Init", Name = nameof(UpdateUserPasswordInit))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -431,8 +437,8 @@ public class UsersController : BaseController
     /// <param name="request">The new password and the code</param>
     /// <param name="cancellationToken"></param>
     /// <returns>Result</returns>
-    [HasPermission(nameof(UpdateUserPassword))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(UpdateUserPassword), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpPut("{id}/Password", Name = nameof(UpdateUserPassword))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -453,8 +459,8 @@ public class UsersController : BaseController
     /// <param name="id">User Id to Delete</param>
     /// <param name="cancellationToken"></param>
     /// <returns>Result</returns>
-    [HasPermission(nameof(DeleteUser))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(DeleteUser), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpDelete("{id}", Name = nameof(DeleteUser))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -502,8 +508,8 @@ public class UsersController : BaseController
     /// <param name="id">User Id to Delete</param>
     /// <param name="cancellationToken"></param>
     /// <returns>Result</returns>
-    [HasPermission(nameof(DeleteUserSessions))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(DeleteUserSessions), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpDelete("{id}/Sessions", Name = nameof(DeleteUserSessions))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -526,8 +532,8 @@ public class UsersController : BaseController
     /// <param name="sessionId">User Id to Delete</param>
     /// <param name="cancellationToken"></param>
     /// <returns>Result</returns>
-    [HasPermission(nameof(DeleteUserSession))]
-    [RequiresScope(ScopeOperations.ManageIdentity)]
+    [HasPermission(nameof(DeleteUserSession), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpDelete("{id}/Sessions/{sessionId}", Name = nameof(DeleteUserSession))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -601,8 +607,8 @@ public class UsersController : BaseController
     /// <param name="request">User Session Model to Get</param>
     /// <param name="cancellationToken"></param>
     /// <returns>User Sessions</returns>
-    [HasPermission(nameof(GetUserSessions))]
-    [RequiresScope(ScopeOperations.ReadIdentity)]
+    [HasPermission(nameof(GetUserSessions), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ReadIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpGet("{id}/Sessions", Name = nameof(GetUserSessions))]
     [ProducesResponseType(typeof(IEnumerable<UserSessionModel>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -627,8 +633,8 @@ public class UsersController : BaseController
     /// <param name="request">Visibility scope (query string); defaults to visible-only.</param>
     /// <param name="cancellationToken"></param>
     /// <returns>User Details</returns>
-    [HasPermission(nameof(GetUserDetails))]
-    [RequiresScope(ScopeOperations.ReadIdentity)]
+    [HasPermission(nameof(GetUserDetails), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ReadIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
     [HttpGet("{id}", Name = nameof(GetUserDetails))]
     [ProducesResponseType(typeof(UserDetailsModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
@@ -645,6 +651,24 @@ public class UsersController : BaseController
         var response = await Mediator.Send(query, cancellationToken);
         var result = response.Adapt<UserDetailsModel>();
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Names of every permission the user holds through their active roles, for a front end to cache and check
+    /// locally (served to the user themself as /me/permissions by the gateway).
+    /// </summary>
+    /// <param name="id">User Id</param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>Permission names</returns>
+    [HasPermission(nameof(GetUserPermissions), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ReadIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
+    [HttpGet("{id}/Permissions", Name = nameof(GetUserPermissions))]
+    [ProducesResponseType(typeof(IEnumerable<string>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetUserPermissions(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await Mediator.Send(new GetMyPermissionsQuery { UserId = id }, cancellationToken));
     }
 
     /// <summary>

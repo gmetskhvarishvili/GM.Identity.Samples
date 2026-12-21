@@ -1629,35 +1629,6 @@
         <member name="M:GM.Identity.Sample.API.Users.GetUsersListModelValidator.#ctor">
             <inheritdoc />
         </member>
-        <member name="T:GM.Identity.Sample.API.Users.MeController">
-            <summary>
-            The signed-in user's own data. The user is always the one the gateway resolved from the access token
-            (forwarded as X-User-Id) — never an id the caller passes — so these need no admin permission: a caller can
-            only ever read their own profile, sessions and permissions.
-            </summary>
-        </member>
-        <member name="M:GM.Identity.Sample.API.Users.MeController.GetMe(GM.EntityFramework.Domain.Common.ICurrentActor,System.Threading.CancellationToken)">
-            <summary>The signed-in user's details.</summary>
-            <param name="currentActor"></param>
-            <param name="cancellationToken"></param>
-            <returns>User Details</returns>
-        </member>
-        <member name="M:GM.Identity.Sample.API.Users.MeController.GetMySessions(GM.EntityFramework.Domain.Common.ICurrentActor,GM.Identity.Sample.API.Users.GetUserSessionsListModel,System.Threading.CancellationToken)">
-            <summary>The signed-in user's sessions.</summary>
-            <param name="currentActor"></param>
-            <param name="request">Filters and paging</param>
-            <param name="cancellationToken"></param>
-            <returns>User Sessions</returns>
-        </member>
-        <member name="M:GM.Identity.Sample.API.Users.MeController.GetMyPermissions(GM.EntityFramework.Domain.Common.ICurrentActor,System.Threading.CancellationToken)">
-            <summary>
-            The names of every permission the signed-in user holds, for the front end to cache and check locally
-            (e.g. show or hide actions). The API still enforces each permission on every call.
-            </summary>
-            <param name="currentActor"></param>
-            <param name="cancellationToken"></param>
-            <returns>Permission names</returns>
-        </member>
         <member name="T:GM.Identity.Sample.API.Users.PendingConsentModel">
             <summary>A consent document the current user must still accept.</summary>
         </member>
@@ -1873,6 +1844,9 @@
             Users Controller
             </summary>
         </member>
+        <member name="F:GM.Identity.Sample.API.Users.UsersController.SelfRouteKey">
+            <summary>The route value naming the user a per-user action acts on.</summary>
+        </member>
         <member name="M:GM.Identity.Sample.API.Users.UsersController.RecordUserConsent(System.Guid,GM.Identity.Sample.API.Users.RecordConsentModel,System.Threading.CancellationToken)">
             <summary>Record a user's acceptance of a consent document (e.g. Terms of Service).</summary>
         </member>
@@ -2069,6 +2043,15 @@
             <param name="request">Visibility scope (query string); defaults to visible-only.</param>
             <param name="cancellationToken"></param>
             <returns>User Details</returns>
+        </member>
+        <member name="M:GM.Identity.Sample.API.Users.UsersController.GetUserPermissions(System.Guid,System.Threading.CancellationToken)">
+            <summary>
+            Names of every permission the user holds through their active roles, for a front end to cache and check
+            locally (served to the user themself as /me/permissions by the gateway).
+            </summary>
+            <param name="id">User Id</param>
+            <param name="cancellationToken"></param>
+            <returns>Permission names</returns>
         </member>
         <member name="M:GM.Identity.Sample.API.Users.UsersController.RestoreUser(System.Guid,System.Threading.CancellationToken)">
             <summary>

@@ -1179,7 +1179,7 @@ sequenceDiagram
 
 GM.Identity.Sample.Gateway.API (YARP + GM.Gateway)
 
-The public front door. `/connect/*` and registration pass through anonymously; the `/me` self routes require an opaque token and are **rewritten to owner-scoped backend endpoints** using the principal, so a caller only ever sees their own data. Every route is rate-limited and has the caller's actor claims forwarded as headers.
+The public front door. `/connect/*` and registration pass through anonymously; the `/me` self routes require an opaque token and are **rewritten to the ordinary `users/{id}` endpoints with `{id}` taken from the principal**, so a caller only ever sees their own data (the API lets a user act on their own id without an admin permission). Every route is rate-limited and has the caller's actor claims forwarded as headers.
 
 ```
 sequenceDiagram
@@ -1198,7 +1198,7 @@ sequenceDiagram
     GW-->>C: response
   else /me, /me/sessions, /me/permissions (owner-scoped)
     GW->>GW: authenticate opaque token (user id, session id)
-    GW->>GW: rewrite /me/* to the backend Me endpoints
+    GW->>GW: rewrite /me/* to /api/v1.0/users/{id from token}/*
     GW->>API: proxy with forwarded actor headers
     API-->>GW: response
     GW-->>C: response

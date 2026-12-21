@@ -12,7 +12,7 @@
         <PackageReference Include="GM.Caching.Redis" Version="1.2.0" />
         <PackageReference Include="GM.DistributedLock.Redis" Version="1.2.0" />
         <PackageReference Include="GM.EntityFramework.Persistence" Version="3.0.0" />
-        <PackageReference Include="GM.Identity.Persistence" Version="4.0.1" />
+        <PackageReference Include="GM.Identity.Persistence" Version="4.0.2" />
         <!-- GM.Messaging (not just GM.Messaging.Persistence) so AddPersistence can register the outbox relay worker. -->
         <PackageReference Include="GM.Messaging" Version="6.0.0" />
         <PackageReference Include="GM.OTP.Persistence" Version="1.2.0" />
@@ -37,7 +37,7 @@
 
     <ItemGroup>
       <!-- PasswordHasher, used to seed the admin user's password. -->
-      <PackageReference Include="GM.Identity" Version="4.0.1" />
+      <PackageReference Include="GM.Identity" Version="4.0.2" />
     </ItemGroup>
 
 </Project>

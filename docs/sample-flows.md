@@ -1188,7 +1188,7 @@ sequenceDiagram
   participant GW as GM Identity Gateway
   participant RL as Redis (rate limits)
   participant API as Identity API
-  C->>GW: /connect/*, POST register, GET /me, /me/sessions, /me/permissions
+  C->>GW: /connect/*, POST register, GET /me, /me/sessions, /me/permissions, GET/PATCH /me/preferences
   GW->>RL: check the route's rate-limit policy
   alt over limit
     GW-->>C: 429 Too Many Requests
@@ -1196,7 +1196,7 @@ sequenceDiagram
     GW->>API: proxy (forward actor claims if present)
     API-->>GW: response
     GW-->>C: response
-  else /me, /me/sessions, /me/permissions (owner-scoped)
+  else /me, /me/sessions, /me/permissions, /me/preferences (owner-scoped)
     GW->>GW: authenticate opaque token (user id, session id)
     GW->>GW: rewrite /me/* to /api/v1.0/users/{id from token}/*
     GW->>API: proxy with forwarded actor headers

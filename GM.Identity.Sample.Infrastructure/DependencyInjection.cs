@@ -17,6 +17,7 @@ using GM.Identity.Sample.Application.Infrastructure.Services.OTP;
 using GM.Identity.Domain.AccessControl.UserRoleAggregate.Events;
 using GM.Identity.Sample.Infrastructure.Authorization;
 using GM.Identity.Sample.Infrastructure.Options;
+using GM.Identity.Sample.Infrastructure.Services.Localization;
 using GM.Identity.Sample.Infrastructure.Services.OAuth;
 using GM.Identity.Sample.Infrastructure.Services.OTP;
 using GM.Identity.Sample.Persistence.Context;
@@ -42,6 +43,10 @@ public static class DependencyInjection
         // concrete option classes, which live here in Infrastructure).
         services.AddSingleton<IAuthOptions>(sp => sp.GetRequiredService<IOptions<AuthOptions>>().Value);
         services.AddSingleton<IPasswordPolicyOptions>(sp => sp.GetRequiredService<IOptions<PasswordPolicyOptions>>().Value);
+
+        // Languages a user may pick for their preferences (from configuration until a platform service owns them).
+        services.Configure<LocalizationOptions>(configuration.GetSection(LocalizationOptions.SectionName));
+        services.AddSingleton<ISupportedLanguagesProvider, ConfigurationSupportedLanguagesProvider>();
 
         // Key for PII-at-rest encryption (configure DataProtection:Key in production; dev key otherwise).
         services.AddSingleton(new EncryptionKeyProvider(configuration["DataProtection:Key"]));

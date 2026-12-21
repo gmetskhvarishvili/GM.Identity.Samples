@@ -43,6 +43,24 @@ public class User : GMUser
         string? email,
         string? phoneNumber) => new(username, email, phoneNumber);
 
+    /// <summary>Language and theme, held 1:1. Null until the user first changes one of them (defaults apply).</summary>
+    public UserPreferences? Preferences { get; private set; }
+
+    /// <summary>
+    /// Changes the given preferences (null leaves one as it is), creating the 1:1 row on first use from the
+    /// defaults. Returns whether the effective language changed, so a language event is raised only for a real change.
+    /// </summary>
+    public bool UpdatePreferences(string? language, string? theme, string defaultLanguage, string defaultTheme)
+    {
+        var languageBefore = Preferences?.Language ?? defaultLanguage;
+        Preferences ??= UserPreferences.Create(Id, defaultLanguage, defaultTheme);
+
+        if (theme is not null) Preferences.SetTheme(theme);
+        if (language is not null) Preferences.SetLanguage(language);
+
+        return !string.Equals(Preferences.Language, languageBefore, StringComparison.Ordinal);
+    }
+
     /// <summary>Optional personal details, held 1:1 and owned by the user aggregate.</summary>
     public UserPersonalInfo? PersonalInfo { get; private set; }
 

@@ -51,7 +51,7 @@ builder.Services.AddGMGateway(
     // Inject the caller's identity from the validated token into trusted X-* headers the backend reads
     // (client-supplied copies are stripped first so they cannot be spoofed).
     .AddGMActorForwarding()
-    // "Current user" routes: /me, /me/sessions and /me/permissions go to the backend's ordinary users/{id}
+    // "Current user" routes: /me, /me/sessions, /me/permissions and /me/preferences go to the backend's ordinary users/{id}
     // endpoints with {id} taken from the validated token (the same user forwarded as X-User-Id), never from the
     // caller. The backend lets a user act on their own id without an admin permission, so a caller can only
     // ever reach their own info/sessions/permissions.
@@ -62,6 +62,7 @@ builder.Services.AddGMGateway(
             "me" => "/api/v1.0/users/{userId}",
             "me-sessions" => "/api/v1.0/users/{userId}/Sessions",
             "me-permissions" => "/api/v1.0/users/{userId}/Permissions",
+            "me-preferences" => "/api/v1.0/users/{userId}/Preferences",
             _ => null,
         };
         if (backendPath is null) return;

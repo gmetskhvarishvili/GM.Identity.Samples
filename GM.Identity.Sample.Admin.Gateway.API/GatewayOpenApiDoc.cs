@@ -131,7 +131,12 @@ public static class GatewayOpenApiDoc
         if (rule.Tag is not null) operation["tags"] = new JsonArray(rule.Tag);
         if (rule.Summary is not null) operation["summary"] = rule.Summary;
 
-        resultPaths[rule.Path] = new JsonObject { [rule.Method.ToLowerInvariant()] = operation };
+        // Several rules may expose one path under different methods (GET and PATCH /me/preferences): merge them.
+        var method = rule.Method.ToLowerInvariant();
+        if (resultPaths[rule.Path] is JsonObject existing)
+            existing[method] = operation;
+        else
+            resultPaths[rule.Path] = new JsonObject { [method] = operation };
     }
 
     private static JsonNode? FindOperation(JsonObject paths, string canonicalFromPath, string method)

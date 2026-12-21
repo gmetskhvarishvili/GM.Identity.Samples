@@ -1749,6 +1749,15 @@
         <member name="P:GM.Identity.Sample.API.Users.UpdateUserPersonalInfoModel.BirthDate">
             <summary>Date of birth.</summary>
         </member>
+        <member name="T:GM.Identity.Sample.API.Users.UpdateUserPreferencesModel">
+            <summary>Partial update of a user's preferences: send only what changes; a missing or null field stays as it is.</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.Users.UpdateUserPreferencesModel.Language">
+            <summary>A supported language code (<c>ka</c>, <c>ru</c>, <c>en</c> by default).</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.Users.UpdateUserPreferencesModel.Theme">
+            <summary><c>system</c>, <c>light</c> or <c>dark</c>.</summary>
+        </member>
         <member name="T:GM.Identity.Sample.API.Users.UserDetailsModel">
             <summary>User details model: everything about the user except the password hash and salt.</summary>
         </member>
@@ -1838,6 +1847,18 @@
         </member>
         <member name="P:GM.Identity.Sample.API.Users.UserPersonalInfoModel.BirthDate">
             <summary>Date of birth.</summary>
+        </member>
+        <member name="T:GM.Identity.Sample.API.Users.UserPreferencesModel">
+            <summary>
+            A user's language and theme. Not carried in the access token: clients read it here after sign-in, cache it, and
+            overwrite their local copy with it.
+            </summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.Users.UserPreferencesModel.Language">
+            <summary>Language code, e.g. <c>ka</c>, <c>ru</c> or <c>en</c>. <c>ka</c> until the user picks one.</summary>
+        </member>
+        <member name="P:GM.Identity.Sample.API.Users.UserPreferencesModel.Theme">
+            <summary><c>system</c> (follow the device setting), <c>light</c> or <c>dark</c>. <c>system</c> until the user picks one.</summary>
         </member>
         <member name="T:GM.Identity.Sample.API.Users.UsersController">
             <summary>
@@ -2043,6 +2064,26 @@
             <param name="request">Visibility scope (query string); defaults to visible-only.</param>
             <param name="cancellationToken"></param>
             <returns>User Details</returns>
+        </member>
+        <member name="M:GM.Identity.Sample.API.Users.UsersController.GetUserPreferences(System.Guid,System.Threading.CancellationToken)">
+            <summary>
+            Get User Preferences: language and theme, with the defaults (ka, system) for anything never set. Served to
+            the user themself as GET /me/preferences by the gateways.
+            </summary>
+            <param name="id">User Id</param>
+            <param name="cancellationToken"></param>
+            <returns>User Preferences</returns>
+        </member>
+        <member name="M:GM.Identity.Sample.API.Users.UsersController.UpdateUserPreferences(System.Guid,GM.Identity.Sample.API.Users.UpdateUserPreferencesModel,System.Threading.CancellationToken)">
+            <summary>
+            Update User Preferences: partial update (send only what changes) returning the full preferences. A language
+            change publishes UserLanguageChanged; a theme change publishes nothing. Served to the user themself as
+            PATCH /me/preferences by the gateways.
+            </summary>
+            <param name="id">User Id</param>
+            <param name="request">The preferences to change</param>
+            <param name="cancellationToken"></param>
+            <returns>User Preferences</returns>
         </member>
         <member name="M:GM.Identity.Sample.API.Users.UsersController.GetUserPermissions(System.Guid,System.Threading.CancellationToken)">
             <summary>

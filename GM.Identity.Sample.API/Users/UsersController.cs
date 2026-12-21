@@ -28,10 +28,12 @@ using GM.Identity.Sample.Application.Users.Commands.ResetUserPassword;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUser;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUserPassword;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUserPasswordInit;
+using GM.Identity.Sample.Application.Users.Commands.UpdateUserPreferences;
 using GM.Identity.Sample.Application.Users.Queries.GetMyPermissions;
 using GM.Identity.Sample.Application.Users.Queries.GetPendingConsents;
 using GM.Identity.Sample.Application.Users.Queries.GetUserConsents;
 using GM.Identity.Sample.Application.Users.Queries.GetUserDetails;
+using GM.Identity.Sample.Application.Users.Queries.GetUserPreferences;
 using GM.Identity.Sample.Application.Users.Queries.GetUserRolesList;
 using GM.Identity.Sample.Application.Users.Queries.GetUserSessionsList;
 using GM.Identity.Sample.Application.Users.Queries.GetUsersList;
@@ -651,6 +653,50 @@ public class UsersController : BaseController
         var response = await Mediator.Send(query, cancellationToken);
         var result = response.Adapt<UserDetailsModel>();
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Get User Preferences: language and theme, with the defaults (ka, system) for anything never set. Served to
+    /// the user themself as GET /me/preferences by the gateways.
+    /// </summary>
+    /// <param name="id">User Id</param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>User Preferences</returns>
+    [HasPermission(nameof(GetUserPreferences), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ReadIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
+    [HttpGet("{id}/Preferences", Name = nameof(GetUserPreferences))]
+    [ProducesResponseType(typeof(UserPreferencesModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetUserPreferences([FromRoute] Guid id, CancellationToken cancellationToken)
+    {
+        var response = await Mediator.Send(new GetUserPreferencesQuery { Id = id }, cancellationToken);
+        return Ok(response.Adapt<UserPreferencesModel>());
+    }
+
+    /// <summary>
+    /// Update User Preferences: partial update (send only what changes) returning the full preferences. A language
+    /// change publishes UserLanguageChanged; a theme change publishes nothing. Served to the user themself as
+    /// PATCH /me/preferences by the gateways.
+    /// </summary>
+    /// <param name="id">User Id</param>
+    /// <param name="request">The preferences to change</param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>User Preferences</returns>
+    [HasPermission(nameof(UpdateUserPreferences), SelfRouteKey = SelfRouteKey)]
+    [RequiresScope(ScopeOperations.ManageIdentity, SelfRouteKey = SelfRouteKey, SelfOperation = ScopeOperations.ManageOwnAccount)]
+    [HttpPatch("{id}/Preferences", Name = nameof(UpdateUserPreferences))]
+    [ProducesResponseType(typeof(UserPreferencesModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateUserPreferences(
+        [FromRoute] Guid id,
+        [FromBody] UpdateUserPreferencesModel request,
+        CancellationToken cancellationToken)
+    {
+        var command = request.Adapt<UpdateUserPreferencesCommand>();
+        command.Id = id;
+        var response = await Mediator.Send(command, cancellationToken);
+        return Ok(response.Adapt<UserPreferencesModel>());
     }
 
     /// <summary>

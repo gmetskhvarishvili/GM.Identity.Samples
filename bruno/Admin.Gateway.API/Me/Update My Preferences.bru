@@ -1,0 +1,48 @@
+meta {
+  name: Update My Preferences
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{adminGateway}}/me/preferences
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "theme": "dark"
+  }
+}
+
+docs {
+  Changes the signed-in user's preferences and returns all of them. Send only what changes:
+  
+  - theme only: { "theme": "dark" }  (system, light or dark)
+  - language only: { "language": "ru" }  (ka, ru or en by default; set by Localization:SupportedLanguages)
+  
+  An unknown theme (e.g. "blue") or unsupported language (e.g. "de") is a 400 validation error and changes nothing.
+  
+  A real language change publishes UserLanguageChanged (routing key user.language.changed) through the outbox;
+  a theme change publishes nothing.
+  
+  Client pattern: apply the new value locally at once, send this in the background, and keep the local value if it
+  succeeds.
+}
+
+tests {
+  test("returns 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("returns the full preferences", function () {
+    const body = res.getBody();
+    expect(body.language).to.be.a("string");
+    expect(body.theme).to.be.a("string");
+  });
+}

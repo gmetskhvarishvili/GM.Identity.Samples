@@ -65,9 +65,11 @@ sequenceDiagram
   permission when **any** of their roles holds it. Write-through on assignment + a reconciliation job keep it
   in sync with PostgreSQL (the source of truth).
 - **`[HasPermission(nameof(Action))]`** gates each management action; the permission name equals the action
-  name and is resolved to its id via Redis. The owner-scoped `/me`, `/me/sessions` and `/me/permissions` (on both
-  gateways) need no admin permission: the user is resolved from the token, never the request. A front end caches
-  `/me/permissions` and checks it locally to show or hide actions; the API still enforces every permission.
+  name and is resolved to its id via Redis. There are no separate "me" endpoints: per-user actions marked
+  `SelfRouteKey = "id"` let a user act on their own `users/{id}` without the permission, through a client granted
+  only `manage:own-account`. The gateways expose them as `/me`, `/me/sessions` and `/me/permissions`, filling `{id}`
+  from the token, never the request. A front end caches `/me/permissions` and checks it locally to show or hide
+  actions; the API still enforces every permission.
 - **`/connect/authz/permission` and `/connect/authz/scope`** are the Identity API's decision service for resource
   servers (the Service API asks "may user X do Y?" by id). The gateways do not expose them.
 - **`[RequiresScope("operation")]`** enforces the OAuth *client* dimension, orthogonally to RBAC: a call is
@@ -107,7 +109,7 @@ GM.Identity.Sample.Application/        # CQRS commands + queries (GM.Mediator ha
 GM.Identity.Sample.Common/            # shared resources & localized exceptions (GM.Exceptions)
 GM.Identity.Sample.Infrastructure/    # OAuth/OTP, Redis permission & session caches, reconciliation jobs (GM.Scheduling), health
 GM.Identity.Sample.Persistence/       # ApplicationDbContext, EF configs, migrations, RBAC/admin seeding
-GM.Identity.Sample.API/               # identity server: controllers, [HasPermission], /me, composition root
+GM.Identity.Sample.API/               # identity server: controllers, [HasPermission], composition root
 GM.Identity.Sample.Gateway.API/       # public YARP gateway: opaque-token auth, /connect, create-user, /me, file upload/download
 GM.Identity.Sample.Admin.Gateway.API/ # admin YARP gateway: all routes, file upload/download
 GM.Identity.Sample.Producer.Worker/   # outbox relay to RabbitMQ (AddPersistence(..., runOutboxRelay: true))

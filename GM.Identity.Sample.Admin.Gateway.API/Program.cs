@@ -1,4 +1,5 @@
 ﻿using System.Net.Http;
+using System.Security.Claims;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
@@ -50,23 +51,32 @@ builder.Services.AddGMGateway(
     // Inject the caller's identity from the validated token into trusted X-* headers the backend reads
     // (client-supplied copies are stripped first so they cannot be spoofed).
     .AddGMActorForwarding()
-    // "Current user" routes: forward /me, /me/sessions and /me/permissions to the backend's Me endpoints.
-    // The backend resolves the caller from the gateway-injected X-User-Id header (not the path), so a
-    // caller can only ever read their own info/sessions/permissions — and these need no admin permission.
+    // "Current user" routes: /me, /me/sessions and /me/permissions go to the backend's ordinary users/{id}
+    // endpoints with {id} taken from the validated token (the same user forwarded as X-User-Id), never from the
+    // caller. The backend lets a user act on their own id without an admin permission, so a caller can only
+    // ever reach their own info/sessions/permissions.
     .AddTransforms(context =>
     {
         var backendPath = context.Route.RouteId switch
         {
-            "me" => "/api/v1.0/me",
-            "me-sessions" => "/api/v1.0/me/Sessions",
-            "me-permissions" => "/api/v1.0/me/Permissions",
+            "me" => "/api/v1.0/users/{userId}",
+            "me-sessions" => "/api/v1.0/users/{userId}/Sessions",
+            "me-permissions" => "/api/v1.0/users/{userId}/Permissions",
             _ => null,
         };
         if (backendPath is null) return;
 
         context.AddRequestTransform(transformContext =>
         {
-            transformContext.Path = backendPath;
+            var user = transformContext.HttpContext.User;
+            var userId = user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!Guid.TryParse(userId, out var id))
+            {
+                transformContext.HttpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return ValueTask.CompletedTask;
+            }
+
+            transformContext.Path = backendPath.Replace("{userId}", id.ToString("D"), StringComparison.Ordinal);
             return ValueTask.CompletedTask;
         });
     });

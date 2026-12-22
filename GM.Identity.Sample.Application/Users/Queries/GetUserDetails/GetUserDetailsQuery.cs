@@ -73,6 +73,9 @@ public class UserDetailsDto : AuditableDto
     public string? PhoneNumber { get; set; }
     public bool PhoneNumberConfirmed { get; set; }
     public string? PhoneNumberConfirmedAt { get; set; }
+
+    /// <summary>False when the user signs in only through Google, Facebook or Apple and never chose a password.</summary>
+    public bool HasPassword { get; set; }
     public bool LockoutEnabled { get; set; }
     public string? LockoutEnd { get; set; }
     public int AccessFailedCount { get; set; }

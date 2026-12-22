@@ -406,8 +406,9 @@ public class UsersController : BaseController
     }
     
     /// <summary>
-    /// Update User Password Init: checks the current password and the new one against the password rules, then
-    /// sends a one-time code to the chosen confirmed contact (email, SMS or WhatsApp). Nothing changes until
+    /// Update User Password Init: checks the current password (not asked of an admin changing somebody else's) and
+    /// the new one against the password rules, then sends a one-time code to the user's chosen confirmed contact
+    /// (email, SMS or WhatsApp). Nothing changes until
     /// Update User Password is called with that code.
     /// </summary>
     /// <param name="id">User Id</param>
@@ -433,7 +434,7 @@ public class UsersController : BaseController
 
     /// <summary>
     /// Update User Password: applies the new password once the code from Update User Password Init checks out.
-    /// Every session of the user ends.
+    /// The user's sessions end, except the one the change is made from, unless signOutOtherDevices is false.
     /// </summary>
     /// <param name="id">User Id to Update</param>
     /// <param name="request">The new password and the code</param>

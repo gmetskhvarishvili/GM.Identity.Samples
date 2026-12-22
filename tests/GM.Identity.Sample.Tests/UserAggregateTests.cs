@@ -101,6 +101,19 @@ public class UserAggregateTests
     }
 
     [Fact]
+    public void HasPassword_IsTrueOnlyOnceTheUserChoseOne()
+    {
+        var user = User.Create("bob", null, null);
+
+        user.SetUnknownPassword("the-hash", "the-salt");
+        Assert.False(user.HasPassword);
+
+        user.UpdatePassword("own-hash", "own-salt");
+        Assert.True(user.HasPassword);
+        Assert.Equal("own-hash", user.PasswordHash);
+    }
+
+    [Fact]
     public void Update_ChangesUsernameEmailAndPhone()
     {
         var user = User.Create("bob", "bob@example.com", "+100");

@@ -1,4 +1,5 @@
 using FluentValidation;
+using GM.EntityFramework.Domain.Common;
 using GM.Exceptions;
 using GM.Identity.Authorization;
 using GM.Identity.Sample.Application.Common;
@@ -26,6 +27,9 @@ public class UpdateUserPasswordCommand : IRequest
 
     /// <summary>The one-time code UpdateUserPasswordInit sent to the user's chosen contact.</summary>
     public string Code { get; set; } = null!;
+
+    /// <summary>Whether to end the user's sessions, except the one the change is made from.</summary>
+    public bool SignOutOtherDevices { get; set; } = true;
 }
 
 public class UpdateUserPasswordCommandValidator : AbstractValidator<UpdateUserPasswordCommand>
@@ -40,7 +44,8 @@ public class UpdateUserPasswordCommandValidator : AbstractValidator<UpdateUserPa
     }
 }
 
-public class UpdateUserPasswordCommandHandler(IUnitOfWork unitOfWork, IOTPService otpService)
+public class UpdateUserPasswordCommandHandler(
+    IUnitOfWork unitOfWork, IOTPService otpService, ICurrentActor currentActor)
     : IRequestHandler<UpdateUserPasswordCommand>
 {
     public async Task Handle(UpdateUserPasswordCommand request, CancellationToken cancellationToken)
@@ -76,12 +81,14 @@ public class UpdateUserPasswordCommandHandler(IUnitOfWork unitOfWork, IOTPServic
 
         entity.UpdatePassword(hash, salt);
 
-        // A password change invalidates every existing session. Stage the update, the alert and the session
+        // Unless the caller chose otherwise, a password change ends the user's sessions, except the one it is made from: that one has just proven
+        // itself with the code. An admin's own session is not among them, so then all of them end. Stage the update, the alert and the session
         // revocations (each raises a domain event that drives cache eviction after commit), then commit in one save.
         unitOfWork.UserRepository.Update(entity);
         await unitOfWork.QueueSecurityAlertAsync(
             entity.Id, entity.Email, entity.PhoneNumber, SecurityAlertTypes.PasswordChanged, cancellationToken);
-        await unitOfWork.UserSessionRepository.RevokeAllForUserAsync(entity.Id, cancellationToken);
+        if (request.SignOutOtherDevices)
+            await unitOfWork.UserSessionRepository.RevokeOthersForUserAsync(entity.Id, currentActor.SessionId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

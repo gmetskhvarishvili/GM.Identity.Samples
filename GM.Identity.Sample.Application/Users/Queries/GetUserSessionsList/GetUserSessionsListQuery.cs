@@ -1,5 +1,6 @@
 ﻿using FluentValidation;
 using GM.API.Application.Models;
+using GM.EntityFramework.Domain.Common;
 using GM.EntityFramework.Domain.Specifications;
 using GM.Identity.Sample.Application.Common;
 using GM.Identity.Sample.Domain.BoundedContext.AuthorizationBoundedContext.UserSessionAggregate.Specifications;
@@ -30,7 +31,7 @@ public class GetUserSessionsListQueryValidator : AbstractValidator<GetUserSessio
     }
 }
 
-public class GetUserSessionsListQueryHandler(IUnitOfWork unitOfWork)
+public class GetUserSessionsListQueryHandler(IUnitOfWork unitOfWork, ICurrentActor currentActor)
     : IRequestHandler<GetUserSessionsListQuery, PagedListDto<UserSessionDto>>
 {
     public async Task<PagedListDto<UserSessionDto>> Handle(GetUserSessionsListQuery request, CancellationToken cancellationToken)
@@ -58,7 +59,11 @@ public class GetUserSessionsListQueryHandler(IUnitOfWork unitOfWork)
             dateRange, paging, request.ToOrderingOptions(), request.Visibility);
         var entities = await unitOfWork.UserSessionRepository.ListAsync(spec, cancellationToken);
 
-        return request.ToPagedListDto(entities, entities.Adapt<List<UserSessionDto>>(), totalCount);
+        var sessions = entities.Adapt<List<UserSessionDto>>();
+        foreach (var session in sessions)
+            session.IsCurrent = session.Id == currentActor.SessionId;
+
+        return request.ToPagedListDto(entities, sessions, totalCount);
     }
 }
 
@@ -70,6 +75,9 @@ public class UserSessionDto : AuditableDto
     public bool IsRevoked { get;  set; }
     public DateTime? RevokedAt { get;  set; }
     public DateTime ExpiresAt { get; set; }
+
+    /// <summary>Whether the list was asked for from this session.</summary>
+    public bool IsCurrent { get; set; }
 
     // Request/tracing context captured when the session was created (see UserSession : ICapturesActorContext).
     public Guid? TenantId { get; set; }

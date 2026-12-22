@@ -1,4 +1,5 @@
 using FluentValidation;
+using GM.EntityFramework.Domain.Common;
 using GM.Exceptions;
 using GM.Identity.Authorization;
 using GM.Identity.Sample.Application.Common;
@@ -18,12 +19,16 @@ namespace GM.Identity.Sample.Application.Users.Commands.UpdateUserPasswordInit;
 /// <summary>
 /// First step of a password change: proves the caller knows the current password, checks the new one against the
 /// password rules, and queues a one-time code to the contact the user picks. Nothing changes yet; UpdateUserPassword
-/// applies the new password once it gets the code.
+/// applies the new password once it gets the code. A user who never chose a password (User.HasPassword) sets the
+/// first one the same way, with the code alone as proof. So does an admin changing somebody else's: the code goes to
+/// that user, who agrees to the change by passing it on.
 /// </summary>
 public class UpdateUserPasswordInitCommand : IRequest
 {
     public Guid Id { get; set; }
-    public string CurrentPassword { get; set; } = null!;
+
+    /// <summary>Required when users change their own password, unless they have never chosen one.</summary>
+    public string? CurrentPassword { get; set; }
     public string Password { get; set; } = null!;
 
     /// <summary>Where the code goes: Email to the email address, SMS or WhatsApp to the phone number.</summary>
@@ -36,7 +41,6 @@ public class UpdateUserPasswordInitCommandValidator : AbstractValidator<UpdateUs
         IPasswordPolicyOptions passwordPolicy, IBreachedPasswordChecker breachedPasswordChecker)
     {
         RuleFor(x => x.Id).NotNull().NotEmpty();
-        RuleFor(x => x.CurrentPassword).NotNull().NotEmpty();
         RuleFor(x => x.Password).StrongPassword(passwordPolicy);
         RuleFor(x => x.Password).NotBreached(breachedPasswordChecker);
         RuleFor(x => x.Password).NotEqual(x => x.CurrentPassword)
@@ -45,7 +49,7 @@ public class UpdateUserPasswordInitCommandValidator : AbstractValidator<UpdateUs
     }
 }
 
-public class UpdateUserPasswordInitCommandHandler(IUnitOfWork unitOfWork)
+public class UpdateUserPasswordInitCommandHandler(IUnitOfWork unitOfWork, ICurrentActor currentActor)
     : IRequestHandler<UpdateUserPasswordInitCommand>
 {
     public async Task Handle(UpdateUserPasswordInitCommand request, CancellationToken cancellationToken)
@@ -67,7 +71,11 @@ public class UpdateUserPasswordInitCommandHandler(IUnitOfWork unitOfWork)
                 request.Id);
         }
 
-        if (!PasswordHasher.Verify(request.CurrentPassword, entity.PasswordHash, entity.PasswordSalt))
+        // The endpoint lets somebody else through only with the permission. An unknown caller counts as the user.
+        var isAdmin = currentActor.UserId is { } actorId && actorId != entity.Id;
+        if (!isAdmin && entity.HasPassword
+            && (string.IsNullOrEmpty(request.CurrentPassword)
+                || !PasswordHasher.Verify(request.CurrentPassword, entity.PasswordHash, entity.PasswordSalt)))
         {
             throw new ValidationException(ExceptionsResource.InvalidCredentials);
         }

@@ -14,10 +14,13 @@ namespace GM.Identity.Sample.Persistence.Repositories;
 public class UserSessionRepository(ApplicationDbContext context)
     : GenericRepository<UserSession, ApplicationDbContext>(context), IUserSessionRepository
 {
-    public async Task RevokeAllForUserAsync(Guid userId, CancellationToken cancellationToken)
+    public Task RevokeAllForUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        RevokeOthersForUserAsync(userId, null, cancellationToken);
+
+    public async Task RevokeOthersForUserAsync(Guid userId, Guid? keepSessionId, CancellationToken cancellationToken)
     {
         var sessions = await Query(true, null)
-            .Where(x => x.UserId == userId && !x.IsRevoked)
+            .Where(x => x.UserId == userId && !x.IsRevoked && (keepSessionId == null || x.Id != keepSessionId))
             .ToListAsync(cancellationToken);
 
         if (sessions.Count == 0)

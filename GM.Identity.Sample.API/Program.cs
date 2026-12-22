@@ -102,6 +102,8 @@ using (var scope = app.Services.CreateScope())
                     .SelectMany(m => m.GetCustomAttributes<HasPermissionAttribute>())
                     .Select(a => a.PermissionName)
                     .Append(MessagingAdmin)
+                    // Seed:Permissions: those that other services check through /connect/authz/permission.
+                    .Concat(builder.Configuration.GetSection("Seed:Permissions").Get<string[]>() ?? [])
                     .Distinct()
                     .ToList();
 

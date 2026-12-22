@@ -16,6 +16,9 @@ public class RecoverUserPasswordModel
     /// <summary>The password.</summary>
     [Display(ResourceType = typeof(StringResource), Name = "Password")]
     public string Password { get; set; } = null!;
+
+    /// <summary>Whether to end every session of the user. True when left out.</summary>
+    public bool SignOutOtherDevices { get; set; } = true;
 }
 
 public class RecoverUserPasswordModelValidator : AbstractValidator<RecoverUserPasswordModel>

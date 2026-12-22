@@ -8,9 +8,12 @@ namespace GM.Identity.Sample.API.Users;
 /// <summary>Update user password init model: starts a password change and sends a code to approve it.</summary>
 public class UpdateUserPasswordInitModel
 {
-    /// <summary>The user's current password.</summary>
+    /// <summary>
+    /// The user's current password, when users change their own. Leave it out when they have never chosen one
+    /// (hasPassword is false), or when an admin changes somebody else's.
+    /// </summary>
     [Display(ResourceType = typeof(StringResource), Name = "Password")]
-    public string CurrentPassword { get; set; } = null!;
+    public string? CurrentPassword { get; set; }
 
     /// <summary>The new password, checked against the password rules.</summary>
     [Display(ResourceType = typeof(StringResource), Name = "Password")]
@@ -25,7 +28,6 @@ public class UpdateUserPasswordInitModelValidator : AbstractValidator<UpdateUser
 {
     public UpdateUserPasswordInitModelValidator()
     {
-        RuleFor(x => x.CurrentPassword).NotNull().NotEmpty();
         RuleFor(x => x.Password).NotNull().NotEmpty();
         RuleFor(x => x.ConfirmationType).IsInEnum();
     }

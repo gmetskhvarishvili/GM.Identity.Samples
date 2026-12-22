@@ -50,8 +50,8 @@ public sealed class ExternalLoginStateEndToEndTests : IAsyncLifetime
         using var scope = _factory.Services.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IOAuthService>();
 
-        var ex = await Assert.ThrowsAsync<CustomException>(() => service.GetEmail(
-            new GetEmailDto { Provider = Provider, State = Guid.NewGuid().ToString("N"), Code = "x", RedirectUri = RedirectUri },
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => service.CompleteLogin(
+            new CompleteExternalLoginDto { Provider = Provider, State = Guid.NewGuid().ToString("N"), Code = "x", RedirectUri = RedirectUri },
             CancellationToken.None));
         Assert.Contains("Missing or invalid state", ex.Message);
     }
@@ -79,15 +79,15 @@ public sealed class ExternalLoginStateEndToEndTests : IAsyncLifetime
         {
             var service = scope.ServiceProvider.GetRequiredService<IOAuthService>();
 
-            var firstUse = await Record.ExceptionAsync(() => service.GetEmail(
-                new GetEmailDto { Provider = Provider, State = state, Code = "dummy-code", RedirectUri = RedirectUri },
+            var firstUse = await Record.ExceptionAsync(() => service.CompleteLogin(
+                new CompleteExternalLoginDto { Provider = Provider, State = state, Code = "dummy-code", RedirectUri = RedirectUri },
                 CancellationToken.None));
             Assert.NotNull(firstUse);
             Assert.DoesNotContain("Missing or invalid state", firstUse!.Message);
 
             // Single-use: the state was consumed by the first callback, so replaying it is rejected.
-            var replay = await Assert.ThrowsAsync<CustomException>(() => service.GetEmail(
-                new GetEmailDto { Provider = Provider, State = state, Code = "dummy-code", RedirectUri = RedirectUri },
+            var replay = await Assert.ThrowsAsync<ValidationException>(() => service.CompleteLogin(
+                new CompleteExternalLoginDto { Provider = Provider, State = state, Code = "dummy-code", RedirectUri = RedirectUri },
                 CancellationToken.None));
             Assert.Contains("Missing or invalid state", replay.Message);
         }

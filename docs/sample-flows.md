@@ -484,35 +484,41 @@ sequenceDiagram
 
 ### External / social sign-in
 
-GET /connect/{provider} → POST /connect/{provider}/token
+GET /connect/external/{provider} → GET or POST /connect/external/callback → POST /connect/external/{provider}/token
 
-Delegates authentication to Google, Facebook, or another provider. On first sign-in the account is **auto-provisioned** from the provider's email, then a local session is issued.
+Signs in with Google, Facebook, Apple or another configured provider. Providers only redirect to web addresses, so for an app (`helpio://…`) they return to our callback, which passes the answer on. The app keeps a PKCE verifier, so an intercepted answer is useless. On first sign-in the account is **auto-provisioned** from the provider's verified email.
 
 ```
 sequenceDiagram
   autonumber
-  participant B as Browser
+  participant App as App
   participant P as Provider
-  participant App as Client App
-  participant API as Identity API
   participant GW as GM Identity Gateway
+  participant API as Identity API
   participant DB as Database
-  participant R as Session cache
-  B->>P: sign in with provider + consent
-  P-->>App: provider token
-  App->>GW: POST /connect/{provider}/token (provider token)
+  participant R as Redis
+  App->>GW: GET /connect/external/{provider} (redirect uri, code challenge)
   GW->>API: proxy
-  API->>P: validate token, read email
-  alt user exists
-    API->>DB: load user
-  else first time
-    API->>DB: auto-create user from email
+  API->>R: keep state (10 minutes)
+  API-->>App: provider sign-in address
+  App->>P: open in the browser, sign in + consent
+  P->>GW: /connect/external/callback (code, state)
+  GW->>API: proxy
+  API-->>App: redirect to the app (code, state)
+  App->>GW: POST /connect/external/{provider}/token (code, state, code verifier)
+  GW->>API: proxy
+  API->>R: take state, check provider, address and verifier
+  API->>P: exchange code, read verified email
+  API->>DB: load the user, or create one with a confirmed email
+  alt second factor enrolled
+    API-->>App: challenge with sign_in_ticket
+    App->>GW: POST /connect/token (grant_type=two_factor, sign_in_ticket, code)
+  else
+    API-->>App: access_token + refresh_token
   end
-  API->>DB: create UserSession
-  API->>R: cache session
-  API-->>GW: forward
-  GW-->>App: access_token + refresh_token
 ```
+
+The ticket stands in for the password at /connect/two-factor/send and in the two_factor grant. It lasts 10 minutes, works once, and stops after 5 wrong codes.
 
 ## Account lifecycle
 

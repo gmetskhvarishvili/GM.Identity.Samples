@@ -10,6 +10,10 @@ public class AuthConnectModel
     /// <summary>The redirect uri.</summary>
     [Display(ResourceType = typeof(StringResource), Name = "RedirectUri")]
     public string RedirectUri { get; set; } = null!; 
+
+    /// <summary>PKCE challenge, BASE64URL(SHA256(verifier)). Required when the redirect uri is an app address.</summary>
+    [Display(ResourceType = typeof(StringResource), Name = "CodeVerifier")]
+    public string? CodeChallenge { get; set; }
 }
 
 public class AuthConnectModelValidator : AbstractValidator<AuthConnectModel>

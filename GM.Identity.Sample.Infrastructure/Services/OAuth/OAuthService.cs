@@ -28,6 +28,7 @@ namespace GM.Identity.Sample.Infrastructure.Services.OAuth;
 /// </summary>
 public class OAuthService(
     IOptions<OAuthOptions> options,
+    IOptions<ExternalLoginOptions> externalLogin,
     IHttpClientFactory httpClientFactory,
     IConnectionMultiplexer redis,
     IConfiguration configuration) : IOAuthService
@@ -40,25 +41,35 @@ public class OAuthService(
     private static readonly TimeSpan StateTtl = TimeSpan.FromMinutes(10);
 
     private readonly OAuthOptions _providers = options.Value;
+    private readonly ExternalLoginOptions _externalLogin = externalLogin.Value;
 
     public async Task<string> GetRedirectUri(GetRedirectUriDto request, CancellationToken cancellationToken)
     {
-        var provider = ResolveProvider(request.Provider);
+        var (name, provider) = ResolveProvider(request.Provider);
+
+        // An app's own address can't be registered with a provider: it goes through our callback, and since
+        // another app could claim the same scheme, the caller must bind the sign-in to a secret only it holds.
+        var isApp = _externalLogin.ReturnUris.Contains(request.RedirectUri, StringComparer.Ordinal);
+        if (isApp && string.IsNullOrWhiteSpace(request.CodeChallenge))
+            throw new ValidationException("A code challenge is required to sign in from an app.");
+        if (isApp && string.IsNullOrWhiteSpace(_externalLogin.CallbackUrl))
+            throw new CustomException($"'{ExternalLoginOptions.SectionName}:CallbackUrl' is not configured.");
 
         var codeVerifier = PkceHelper.GenerateCodeVerifier();
-        var codeChallenge = PkceHelper.GenerateCodeChallenge(codeVerifier);
+        var login = new PendingLogin(
+            name, codeVerifier, isApp ? _externalLogin.CallbackUrl! : request.RedirectUri, request.RedirectUri, request.CodeChallenge);
         var state = Guid.NewGuid().ToString("N");
 
-        // Bind the verifier to this state for the callback to reclaim (single-use, auto-expiring).
-        await redis.GetDatabase().StringSetAsync(StateKeyPrefix + state, codeVerifier, StateTtl);
+        // Bind the sign-in to this state for the callback to reclaim (single-use, auto-expiring).
+        await redis.GetDatabase().StringSetAsync(StateKeyPrefix + state, JsonSerializer.Serialize(login), StateTtl);
 
         var query = new Dictionary<string, string?>
         {
             ["client_id"] = provider.ClientId,
-            ["redirect_uri"] = request.RedirectUri,
+            ["redirect_uri"] = login.ProviderRedirectUri,
             ["response_type"] = "code",
             ["scope"] = provider.Scope,
-            ["code_challenge"] = codeChallenge,
+            ["code_challenge"] = PkceHelper.GenerateCodeChallenge(codeVerifier),
             ["code_challenge_method"] = "S256",
             ["state"] = state,
         };
@@ -70,38 +81,66 @@ public class OAuthService(
         return QueryHelpers.AddQueryString(provider.AuthorizationEndpoint, query);
     }
 
-    public async Task<string> GetEmail(GetEmailDto request, CancellationToken cancellationToken)
+    public async Task<string?> FindReturnUri(string state)
     {
-        var provider = ResolveProvider(request.Provider);
+        var login = ReadPendingLogin(await redis.GetDatabase().StringGetAsync(StateKeyPrefix + state));
 
-        // Atomically fetch-and-delete the verifier bound to this state: a missing value means an unknown,
-        // already-consumed, or expired state (replay/forgery) — reject it.
-        var codeVerifier = await redis.GetDatabase().StringGetDeleteAsync(StateKeyPrefix + request.State);
-        if (codeVerifier.IsNullOrEmpty)
-            throw new CustomException("Missing or invalid state");
+        // Only app sign-ins come through the callback; the address was checked against the allowed ones at the start.
+        return login is not null && login.ProviderRedirectUri != login.RedirectUri ? login.RedirectUri : null;
+    }
 
-        var token = await ExchangeCodeAsync(request, provider, codeVerifier!, cancellationToken);
+    public async Task<ExternalIdentity> CompleteLogin(CompleteExternalLoginDto request, CancellationToken cancellationToken)
+    {
+        var (name, provider) = ResolveProvider(request.Provider);
 
-        var email = provider.Kind switch
+        // Atomically fetch-and-delete the sign-in bound to this state: a missing value means an unknown,
+        // already-consumed, or expired state (replay/forgery) — reject it, like one started for another provider,
+        // address or caller.
+        var login = ReadPendingLogin(await redis.GetDatabase().StringGetDeleteAsync(StateKeyPrefix + request.State));
+        if (login is null || login.Provider != name || login.RedirectUri != request.RedirectUri || !IsSameCaller(login, request))
+            throw new ValidationException("Missing or invalid state");
+
+        var token = await ExchangeCodeAsync(name, provider, request.Code, login, cancellationToken);
+
+        var profile = provider.Kind switch
         {
-            ProviderKind.Oidc => ReadEmailFromIdToken(token, provider),
-            ProviderKind.OAuth2 => await ReadEmailFromUserInfoAsync(token, provider, cancellationToken),
+            ProviderKind.Oidc => ReadIdToken(token, provider),
+            ProviderKind.OAuth2 => await ReadUserInfoAsync(token, provider, cancellationToken),
             _ => throw new CustomException($"Unsupported provider kind '{provider.Kind}'."),
         };
 
-        if (string.IsNullOrWhiteSpace(email))
-            throw new CustomException($"The provider '{request.Provider}' did not return an email address.");
+        if (string.IsNullOrWhiteSpace(profile.Email))
+            throw new ValidationException($"{name} did not share an email address.");
 
-        return email!;
+        // Accounts are matched by email, so an address the person never proved to own would open someone else's.
+        if (!profile.IsEmailVerified && !provider.EmailIsAlwaysVerified)
+            throw new ValidationException($"The email address on this {name} account is not verified.");
+
+        return new ExternalIdentity(name, profile.Email, profile.FirstName, profile.LastName);
     }
+
+    // The sign-in between the redirect and its completion. ProviderRedirectUri is what the provider was told (and must
+    // be told again with the code); RedirectUri is what the caller asked for.
+    private sealed record PendingLogin(
+        string Provider, string CodeVerifier, string ProviderRedirectUri, string RedirectUri, string? CodeChallenge);
+
+    private sealed record Profile(string? Email, bool IsEmailVerified, string? FirstName, string? LastName);
+
+    private static PendingLogin? ReadPendingLogin(RedisValue value) =>
+        value.IsNullOrEmpty ? null : JsonSerializer.Deserialize<PendingLogin>(value.ToString());
+
+    private static bool IsSameCaller(PendingLogin login, CompleteExternalLoginDto request) =>
+        string.IsNullOrEmpty(login.CodeChallenge)
+        || (!string.IsNullOrEmpty(request.CodeVerifier)
+            && string.Equals(PkceHelper.GenerateCodeChallenge(request.CodeVerifier), login.CodeChallenge, StringComparison.Ordinal));
 
     // Exchanges the authorization code for the provider's token response and returns the configured token
     // (id_token for OIDC, access_token for OAuth2). Sends Accept: application/json (GitHub returns form-encoded
     // otherwise) and a User-Agent (required by the GitHub API).
     private async Task<string> ExchangeCodeAsync(
-        GetEmailDto request, OAuthProviderOptions provider, string codeVerifier, CancellationToken cancellationToken)
+        string providerName, OAuthProviderOptions provider, string code, PendingLogin login, CancellationToken cancellationToken)
     {
-        var clientSecret = ResolveClientSecret(request.Provider, provider);
+        var clientSecret = ResolveClientSecret(providerName, provider);
 
         var client = httpClientFactory.CreateClient();
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -112,15 +151,15 @@ public class OAuthService(
             {
                 ["client_id"] = provider.ClientId,
                 ["client_secret"] = clientSecret,
-                ["code"] = request.Code,
-                ["code_verifier"] = codeVerifier,
-                ["redirect_uri"] = request.RedirectUri,
+                ["code"] = code,
+                ["code_verifier"] = login.CodeVerifier,
+                ["redirect_uri"] = login.ProviderRedirectUri,
                 ["grant_type"] = "authorization_code"
             }), cancellationToken);
 
         if (!tokenResp.IsSuccessStatusCode)
             throw new CustomException(
-                $"Failed to exchange code with {request.Provider}, statusCode: {(int)tokenResp.StatusCode}");
+                $"Failed to exchange code with {providerName}, statusCode: {(int)tokenResp.StatusCode}");
 
         var tokenJson =
             await tokenResp.Content.ReadFromJsonAsync<Dictionary<string, object>>(cancellationToken: cancellationToken);
@@ -129,7 +168,7 @@ public class OAuthService(
             : null;
 
         if (string.IsNullOrEmpty(token))
-            throw new CustomException($"The provider '{request.Provider}' response did not contain '{provider.TokenName}'.");
+            throw new CustomException($"The provider '{providerName}' response did not contain '{provider.TokenName}'.");
 
         return token;
     }
@@ -155,16 +194,25 @@ public class OAuthService(
             : value;
     }
 
-    private static string? ReadEmailFromIdToken(string idToken, OAuthProviderOptions provider)
+    // Straight from the provider's token endpoint over TLS, so the signature needs no separate check (OpenID Connect
+    // Core 3.1.3.7); that it was issued to us still does.
+    private static Profile ReadIdToken(string idToken, OAuthProviderOptions provider)
     {
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(idToken);
-        return jwt.Claims.FirstOrDefault(c => c.Type == provider.EmailClaim)?.Value;
+        if (!jwt.Audiences.Contains(provider.ClientId, StringComparer.Ordinal))
+            throw new ValidationException("The provider's token was issued to another application.");
+
+        string? Claim(string type) => jwt.Claims.FirstOrDefault(c => c.Type == type)?.Value;
+
+        // Apple sends "true" as a string, Google as a boolean; both read as text here.
+        var isVerified = string.Equals(Claim("email_verified"), "true", StringComparison.OrdinalIgnoreCase);
+        return new Profile(Claim(provider.EmailClaim), isVerified, Claim("given_name"), Claim("family_name"));
     }
 
     // Calls the provider's userinfo endpoint with the access token and extracts the email. Handles both an
     // object response (Facebook: read the configured field) and an array response (GitHub /user/emails: pick
     // the primary verified address).
-    private async Task<string?> ReadEmailFromUserInfoAsync(
+    private async Task<Profile> ReadUserInfoAsync(
         string accessToken, OAuthProviderOptions provider, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(provider.UserDetailsEndpoint))
@@ -196,38 +244,30 @@ public class OAuthService(
         if (doc.RootElement.ValueKind == JsonValueKind.Array)
             return PickPrimaryEmail(doc.RootElement);
 
-        return doc.RootElement.TryGetProperty(provider.EmailField, out var field)
-            ? field.GetString()
-            : null;
+        string? Field(string name) => doc.RootElement.TryGetProperty(name, out var field) ? field.GetString() : null;
+        return new Profile(Field(provider.EmailField), false, Field("first_name"), Field("last_name"));
     }
 
-    // From an array of email records, prefer the primary+verified address, then any verified, then the first.
-    private static string? PickPrimaryEmail(JsonElement emails)
+    // From an array of email records, the primary address if it is verified, else any verified one.
+    private static Profile PickPrimaryEmail(JsonElement emails)
     {
-        string? firstVerified = null;
-        string? first = null;
+        static bool IsTrue(JsonElement entry, string name) =>
+            entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
-        foreach (var entry in emails.EnumerateArray())
-        {
-            if (!entry.TryGetProperty("email", out var emailProp)) continue;
-            var email = emailProp.GetString();
-            if (string.IsNullOrWhiteSpace(email)) continue;
-
-            first ??= email;
-            var verified = entry.TryGetProperty("verified", out var v) && v.ValueKind == JsonValueKind.True;
-            var primary = entry.TryGetProperty("primary", out var p) && p.ValueKind == JsonValueKind.True;
-
-            if (verified && primary) return email;
-            if (verified) firstVerified ??= email;
-        }
-
-        return firstVerified ?? first;
+        var email = emails.EnumerateArray()
+            .Where(entry => IsTrue(entry, "verified") && entry.TryGetProperty("email", out _))
+            .OrderByDescending(entry => IsTrue(entry, "primary"))
+            .Select(entry => entry.GetProperty("email").GetString())
+            .FirstOrDefault();
+        return new Profile(email, true, null, null);
     }
 
-    private OAuthProviderOptions ResolveProvider(string provider)
+    // The provider with its name as configured, whatever case the caller used.
+    private (string Name, OAuthProviderOptions Options) ResolveProvider(string provider)
     {
-        if (string.IsNullOrWhiteSpace(provider) || !_providers.TryGetValue(provider, out var options))
-            throw new CustomException($"Unknown external identity provider '{provider}'.");
-        return options;
+        var match = _providers.FirstOrDefault(p => string.Equals(p.Key, provider, StringComparison.OrdinalIgnoreCase));
+        return match.Value is null
+            ? throw new CustomException($"Unknown external identity provider '{provider}'.")
+            : (match.Key, match.Value);
     }
 }

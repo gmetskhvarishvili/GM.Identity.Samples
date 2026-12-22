@@ -53,6 +53,11 @@ public class AuthorizeModel
     [FromForm(Name = "code_verifier")]
     [Display(ResourceType = typeof(StringResource), Name = "CodeVerifier")]
     public string? CodeVerifier { get; set; }
+
+    /// <summary>The ticket of an external sign-in, instead of the user name and password.</summary>
+    [FromForm(Name = "sign_in_ticket")]
+    [Display(Name = "SignInTicket")]
+    public string? SignInTicket { get; set; }
 }
 
 public class AuthorizeModelValidator : AbstractValidator<AuthorizeModel>

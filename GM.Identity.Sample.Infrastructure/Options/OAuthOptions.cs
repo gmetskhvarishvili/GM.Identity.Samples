@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace GM.Identity.Sample.Infrastructure.Options;
@@ -67,6 +68,12 @@ public class OAuthProviderOptions
     /// <summary>OAuth2: the userinfo JSON field that carries the email.</summary>
     public string EmailField { get; set; } = "email";
 
+    /// <summary>
+    /// Trust the provider's email although its answer doesn't say it is verified. Accounts are matched by email, so
+    /// set it only for a provider that never returns an address the person hasn't confirmed.
+    /// </summary>
+    public bool EmailIsAlwaysVerified { get; set; }
+
     /// <summary>OAuth2: how the access token is sent to the userinfo endpoint.</summary>
     public UserInfoTokenPlacement UserInfoTokenPlacement { get; set; } = UserInfoTokenPlacement.Bearer;
 
@@ -83,4 +90,5 @@ public class OAuthProviderOptions
     public string? KeyId { get; set; }
 }
 
-public class OAuthOptions : Dictionary<string, OAuthProviderOptions>;
+/// <summary>The providers by name; the name in a URL matches in any case (<c>/connect/external/google</c>).</summary>
+public class OAuthOptions() : Dictionary<string, OAuthProviderOptions>(StringComparer.OrdinalIgnoreCase);

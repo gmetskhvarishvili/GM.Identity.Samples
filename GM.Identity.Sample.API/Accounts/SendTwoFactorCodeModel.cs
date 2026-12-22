@@ -33,14 +33,22 @@ public class SendTwoFactorCodeModel
     [FromForm(Name = "two_factor_auth_type_id")]
     [Display(ResourceType = typeof(StringResource), Name = "TwoFactorAuthType")]
     public int TwoFactorAuthTypeId { get; set; }
+
+    /// <summary>The ticket of an external sign-in, instead of the user name and password.</summary>
+    [FromForm(Name = "sign_in_ticket")]
+    [Display(Name = "SignInTicket")]
+    public string? SignInTicket { get; set; }
 }
 
 public class SendTwoFactorCodeModelValidator : AbstractValidator<SendTwoFactorCodeModel>
 {
     public SendTwoFactorCodeModelValidator()
     {
-        RuleFor(x => x.UserName).NotNull().NotEmpty();
-        RuleFor(x => x.Password).NotNull().NotEmpty();
+        When(x => string.IsNullOrEmpty(x.SignInTicket), () =>
+        {
+            RuleFor(x => x.UserName).NotNull().NotEmpty();
+            RuleFor(x => x.Password).NotNull().NotEmpty();
+        });
         RuleFor(x => x.ClientId).NotNull().NotEmpty();
         RuleFor(x => x.ClientSecret).NotNull().NotEmpty();
         RuleFor(x => x.TwoFactorAuthTypeId).InclusiveBetween(1, 3);

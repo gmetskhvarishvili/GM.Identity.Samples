@@ -63,7 +63,9 @@ public static class DependencyInjection
             services.AddSingleton<IBreachedPasswordChecker, NullBreachedPasswordChecker>();
         }
 
+        services.Configure<ExternalLoginOptions>(configuration.GetSection(ExternalLoginOptions.SectionName));
         services.AddScoped<IOAuthService, OAuthService>();
+        services.AddScoped<ISignInTicketStore, RedisSignInTicketStore>();
 
         // OIDC back-channel logout: a stable OP signing key (published via JWKS so RPs can verify), the logout
         // token generator, and the notifier that POSTs tokens to relying parties on Single Logout.

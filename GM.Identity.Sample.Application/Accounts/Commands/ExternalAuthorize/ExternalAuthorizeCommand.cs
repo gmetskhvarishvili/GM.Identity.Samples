@@ -125,12 +125,12 @@ public class ExternalAuthorizeCommandHandler(
         return user;
     }
 
-    // First sign-in: an account whose password nobody knows. The user can set their own with a password reset.
+    // First sign-in: an account whose password nobody knows. The user can set their own later (UpdateUserPasswordInit).
     private async Task<User> RegisterAsync(ExternalIdentity identity, CancellationToken cancellationToken)
     {
         var user = User.Create(identity.Email, identity.Email, null);
         var (hash, salt) = PasswordHasher.Hash(TokenGenerator.Generate());
-        user.UpdatePassword(hash, salt);
+        user.SetUnknownPassword(hash, salt);
         user.ConfirmEmail();
         if (identity.FirstName is not null || identity.LastName is not null)
             user.SetPersonalInfo(identity.FirstName, identity.LastName, null, null);

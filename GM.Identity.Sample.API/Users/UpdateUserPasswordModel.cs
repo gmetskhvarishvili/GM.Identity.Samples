@@ -13,6 +13,9 @@ public class UpdateUserPasswordModel
 
     /// <summary>The one-time code sent to the contact chosen in Update User Password Init.</summary>
     public string Code { get; set; } = null!;
+
+    /// <summary>Whether to end the user's sessions, except the one the change is made from. True when left out.</summary>
+    public bool SignOutOtherDevices { get; set; } = true;
 }
 
 public class UpdateUserPasswordModelValidator : AbstractValidator<UpdateUserPasswordModel>

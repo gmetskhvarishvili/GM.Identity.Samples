@@ -26,6 +26,8 @@ public class UserSessionModel : AuditableModel
     /// <summary>The expires at.</summary>
     [Display(ResourceType = typeof(StringResource), Name = "ExpiresAt")]
     public DateTime ExpiresAt { get; set; }
+    /// <summary>Whether this is the session the list was asked for from.</summary>
+    public bool IsCurrent { get; set; }
 
     // Request/tracing context captured when the session was created (see UserSession : ICapturesActorContext).
     /// <summary>The tenant id.</summary>

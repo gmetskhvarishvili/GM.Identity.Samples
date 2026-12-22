@@ -32,6 +32,9 @@ public class UserDetailsModel : AuditableModel
     public bool PhoneNumberConfirmed { get; set; }
     /// <summary>When the phone number was confirmed.</summary>
     public string? PhoneNumberConfirmedAt { get; set; }
+
+    /// <summary>False when the user signs in only through Google, Facebook or Apple and never chose a password.</summary>
+    public bool HasPassword { get; set; }
     /// <summary>Whether failed sign-ins can lock the account.</summary>
     public bool LockoutEnabled { get; set; }
     /// <summary>Until when the account is locked out after failed sign-ins (null when not locked).</summary>

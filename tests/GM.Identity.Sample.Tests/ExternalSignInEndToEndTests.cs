@@ -36,6 +36,8 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
 {
     private const string ClientId = "11111111-1111-1111-1111-111111111111";
     private const string ClientSecret = "secret";
+    private const string GoogleClientId = "google-test-client";
+    private const string AppleClientId = "apple-test-client";
     private const string AppUri = "helpio://auth/callback";
     private const string CallbackUrl = "http://localhost:5000/connect/external/callback";
     private const string Password = "Correct123!";
@@ -97,6 +99,7 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
 
         var user = await InDatabaseAsync(db => db.Set<User>().IgnoreQueryFilters().Include(u => u.PersonalInfo).SingleAsync(u => u.Email == _email));
         Assert.True(user.EmailConfirmed);
+        Assert.False(user.HasPassword);
         Assert.Equal("Nino", user.PersonalInfo!.FirstName);
         var events = await InDatabaseAsync(db => db.Set<OutboxMessage>()
             .CountAsync(x => x.UserId == user.Id && x.EventType.Contains(nameof(UserRegisteredIntegrationEvent))));
@@ -324,6 +327,9 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
         public ProviderFactory(FakeProvider provider)
         {
             using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            // Set here, or a developer's own appsecrets.json would decide them.
+            WithConfig("OAuth:Google:ClientId", GoogleClientId);
+            WithConfig("OAuth:Apple:ClientId", AppleClientId);
             WithConfig("OAuth:Apple:PrivateKey", key.ExportPkcs8PrivateKeyPem());
             WithServices(services => services.AddHttpClient(string.Empty).ConfigurePrimaryHttpMessageHandler(() => provider));
         }
@@ -353,7 +359,7 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
             };
             if (firstName is not null) claims.Add(new Claim("given_name", firstName));
             if (lastName is not null) claims.Add(new Claim("family_name", lastName));
-            audience ??= provider == "apple" ? "com.yourcompany.yourapp" : "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com";
+            audience ??= provider == "apple" ? AppleClientId : GoogleClientId;
             var idToken = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken("https://provider.test", audience, claims));
             _tokenResponse = JsonSerializer.Serialize(new { id_token = idToken });
         }

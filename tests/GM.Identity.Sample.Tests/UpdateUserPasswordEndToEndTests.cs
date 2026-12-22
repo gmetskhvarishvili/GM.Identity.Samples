@@ -2,6 +2,7 @@ using GM.Identity.Authorization;
 using GM.Identity.Sample.Application.Infrastructure.Services.OTP;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUserPassword;
 using GM.Identity.Sample.Application.Users.Commands.UpdateUserPasswordInit;
+using GM.Identity.Sample.Application.Users.Queries.GetUserDetails;
 using GM.Identity.Sample.Domain.BoundedContext.IdentityBoundedContext.UserAggregate;
 using GM.Identity.Sample.Domain.BoundedContext.MessagingBoundedContext.OutboxMessageAggregate;
 using GM.Identity.Sample.Domain.Enums;
@@ -100,6 +101,40 @@ public sealed class UpdateUserPasswordEndToEndTests : IAsyncLifetime
         Assert.Equal(0, await CountInitiatedAsync());
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Init_without_the_current_password_is_rejected(string? currentPassword)
+    {
+        if (!_infraReady) return;
+
+        var init = Init(ConfirmationType.Email);
+        init.CurrentPassword = currentPassword;
+
+        await Assert.ThrowsAnyAsync<Exception>(() => SendAsync(init));
+        Assert.Equal(0, await CountInitiatedAsync());
+    }
+
+    [Fact]
+    public async Task A_user_who_never_chose_a_password_sets_the_first_one_with_the_code_alone()
+    {
+        if (!_infraReady) return;
+        await ForgetPasswordAsync();
+        Assert.False(await HasPasswordAsync());
+
+        var init = Init(ConfirmationType.Email);
+        init.CurrentPassword = null;
+        await SendAsync(init);
+        Assert.Equal(1, await CountInitiatedAsync());
+
+        await SendAsync(new UpdateUserPasswordCommand { Id = _userId, Password = NewPassword, Code = FakeOtpService.ValidCode });
+        Assert.True(await PasswordIsAsync(NewPassword));
+        Assert.True(await HasPasswordAsync());
+
+        // From here on it is an ordinary account: the password is asked for.
+        await Assert.ThrowsAnyAsync<Exception>(() => SendAsync(init));
+    }
+
     [Fact]
     public async Task Init_with_a_new_password_that_breaks_the_rules_is_rejected()
     {
@@ -153,6 +188,23 @@ public sealed class UpdateUserPasswordEndToEndTests : IAsyncLifetime
         Password = NewPassword,
         ConfirmationType = confirmationType,
     };
+
+    private async Task ForgetPasswordAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var user = await context.Set<User>().SingleAsync(u => u.Id == _userId);
+        var (hash, salt) = PasswordHasher.Hash(Guid.NewGuid().ToString());
+        user.SetUnknownPassword(hash, salt);
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<bool> HasPasswordAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var details = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new GetUserDetailsQuery { Id = _userId });
+        return details.HasPassword;
+    }
 
     private async Task SendAsync(IRequest request)
     {

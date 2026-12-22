@@ -43,6 +43,26 @@ public class User : GMUser
         string? email,
         string? phoneNumber) => new(username, email, phoneNumber);
 
+    /// <summary>
+    /// Whether the user chose the password. False for an account a provider (Google, Facebook, Apple) made, until
+    /// its owner sets one: nobody knows the password it holds, so nobody can be asked for it.
+    /// </summary>
+    public bool HasPassword { get; private set; }
+
+    /// <summary>Stores a password the user chose.</summary>
+    public new void UpdatePassword(string passwordHash, string passwordSalt)
+    {
+        base.UpdatePassword(passwordHash, passwordSalt);
+        HasPassword = true;
+    }
+
+    /// <summary>Fills the required password of an account that signs in another way, with one nobody knows.</summary>
+    public void SetUnknownPassword(string passwordHash, string passwordSalt)
+    {
+        base.UpdatePassword(passwordHash, passwordSalt);
+        HasPassword = false;
+    }
+
     /// <summary>Language and theme, held 1:1. Null until the user first changes one of them (defaults apply).</summary>
     public UserPreferences? Preferences { get; private set; }
 

@@ -17,6 +17,9 @@ public class RecoverUserPasswordCommand : IRequest
     public string Email { get; set; } = null!;
     public string Code { get; set; } = null!;
     public string Password { get; set; } = null!;
+
+    /// <summary>Whether to end every session of the user.</summary>
+    public bool SignOutOtherDevices { get; set; } = true;
 }
 
 public class RecoverUserPasswordCommandValidator : AbstractValidator<RecoverUserPasswordCommand>
@@ -60,13 +63,14 @@ public class RecoverUserPasswordCommandHandler(
             new VerifyOTPDto { Subject = entity.Email!, Purpose = OtpPurpose.ResetPassword, Code = request.Code },
             cancellationToken);
 
-        // Set the new password and, since a reset invalidates prior access, revoke the user's sessions (each
+        // Set the new password and, unless the user chose to stay signed in, revoke their sessions (each
         // revocation raises a domain event that drives cache eviction after commit) — all committed in one save.
         var (hash, salt) = PasswordHasher.Hash(request.Password);
         entity.UpdatePassword(hash, salt);
 
         unitOfWork.UserRepository.Update(entity);
-        await unitOfWork.UserSessionRepository.RevokeAllForUserAsync(entity.Id, cancellationToken);
+        if (request.SignOutOtherDevices)
+            await unitOfWork.UserSessionRepository.RevokeAllForUserAsync(entity.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

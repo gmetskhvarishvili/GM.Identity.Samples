@@ -13,4 +13,10 @@ public interface IUserSessionRepository : IGenericRepository<UserSession>
     /// only; the caller commits via the unit of work.
     /// </summary>
     Task RevokeAllForUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="RevokeAllForUserAsync"/>, but leaves one session of the user active. With no session to keep,
+    /// or one that isn't this user's, all of them are revoked.
+    /// </summary>
+    Task RevokeOthersForUserAsync(Guid userId, Guid? keepSessionId, CancellationToken cancellationToken);
 }

@@ -1,4 +1,5 @@
 using GM.EntityFramework.Domain.Events;
+using GM.Identity.Sample.Application.ConsentDocuments.Commands.AddConsentDocumentVersion;
 using GM.Identity.Sample.Application.Users.Commands.RecordUserConsent;
 using GM.Identity.Sample.Application.Users.Queries.GetUserConsents;
 using GM.Identity.Sample.Domain.BoundedContext.ComplianceBoundedContext.ConsentDocumentAggregate;
@@ -95,6 +96,16 @@ public sealed class ComplianceEndToEndTests : IAsyncLifetime
             });
         }
 
+        // A newer version, with another text, doesn't change what was accepted.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+            await mediator.Send(new AddConsentDocumentVersionCommand
+            {
+                ConsentType = _consentType, Title = "New terms", Content = "new body", Version = "2026-02", IsMandatory = false,
+            });
+        }
+
         using (var scope = _factory.Services.CreateScope())
         {
             var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
@@ -102,6 +113,8 @@ public sealed class ComplianceEndToEndTests : IAsyncLifetime
             var consent = Assert.Single(consents);
             Assert.Equal(_consentType, consent.ConsentType);
             Assert.Equal("2026-01", consent.DocumentVersion);
+            Assert.Equal("Terms of Service", consent.Title);
+            Assert.Equal("body", consent.Content);
         }
     }
 

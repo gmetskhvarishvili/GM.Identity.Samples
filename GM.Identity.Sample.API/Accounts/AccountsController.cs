@@ -9,6 +9,7 @@ using GM.Identity.Sample.Application.Accounts.Commands.ExternalAuthorize;
 using GM.Identity.Sample.Application.Accounts.Commands.IntrospectToken;
 using GM.Identity.Sample.Application.Accounts.Commands.RevokeToken;
 using GM.Identity.Sample.Application.Accounts.Commands.SendTwoFactorCode;
+using GM.Identity.Sample.Application.Accounts.Queries.GetExternalReturnUrl;
 using GM.Identity.Sample.Application.Accounts.Queries.GetJwks;
 using GM.Identity.Sample.Application.Accounts.Queries.GetOAuthRedirectUri;
 using GM.Identity.Sample.Application.Accounts.Queries.GetOpenIdConfiguration;
@@ -59,6 +60,7 @@ public class AccountsController : BaseController
             Code = request.Code,
             RedirectUri = request.RedirectUri,
             CodeVerifier = request.CodeVerifier,
+            SignInTicket = request.SignInTicket,
             Issuer = $"{Request.Scheme}://{Request.Host}",
         };
         var result = await Mediator.Send(command, cancellationToken);
@@ -66,9 +68,9 @@ public class AccountsController : BaseController
     }
 
     /// <summary>
-    /// Send a two-factor code over the method the user picks (Email, SMS or WhatsApp) after the password grant
-    /// answered with a 2FA challenge. Re-checks the client and user credentials; complete login with
-    /// grant_type=two_factor and the code.
+    /// Send a two-factor code over the method the user picks (Email, SMS or WhatsApp) after the password grant or
+    /// an external sign-in answered with a 2FA challenge. Re-checks the client and the user credentials (or the
+    /// challenge's sign_in_ticket); complete login with grant_type=two_factor and the code.
     /// </summary>
     /// <param name="request">Credentials and the chosen method (two_factor_auth_type_id)</param>
     /// <param name="cancellationToken"></param>
@@ -88,6 +90,7 @@ public class AccountsController : BaseController
             ClientId = request.ClientId,
             ClientSecret = request.ClientSecret,
             TwoFactorAuthTypeId = request.TwoFactorAuthTypeId,
+            SignInTicket = request.SignInTicket,
         }, cancellationToken);
         return Ok();
     }
@@ -357,6 +360,32 @@ public class AccountsController : BaseController
         query.Provider = provider;
         var result = await Mediator.Send(query, cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Where every provider returns the browser to when an app started the sign-in: passes the provider's answer on
+    /// to the app's own address. Apple posts its answer as a form, the others use the query. The code is useless
+    /// to anyone who intercepts it, since completing the sign-in needs the app's code verifier.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("~/connect/external/callback", Name = "ExternalCallback")]
+    [HttpPost("~/connect/external/callback", Name = "ExternalFormCallback")]
+    [Consumes("application/x-www-form-urlencoded")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public async Task<IActionResult> ExternalCallback(CancellationToken cancellationToken)
+    {
+        var form = Request.HasFormContentType ? await Request.ReadFormAsync(cancellationToken) : null;
+        string? Answer(string name) => form?[name].ToString() is { Length: > 0 } posted ? posted : Request.Query[name].ToString();
+
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+
+        var target = await Mediator.Send(
+            new GetExternalReturnUrlQuery { State = Answer("state"), Code = Answer("code"), Error = Answer("error") },
+            cancellationToken);
+        return target is null
+            ? BadRequest("This sign-in has expired. Go back to the app and try again.")
+            : Redirect(target);
     }
 
     /// <summary>

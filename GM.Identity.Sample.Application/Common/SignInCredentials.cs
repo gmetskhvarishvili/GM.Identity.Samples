@@ -1,6 +1,7 @@
 using GM.Exceptions;
 using GM.Identity;
 using GM.Identity.Sample.Application.Events.Users;
+using GM.Identity.Sample.Application.Infrastructure.Services.OAuth;
 using GM.Identity.Sample.Common.Resources;
 using GM.Identity.Sample.Domain.BoundedContext.IdentityBoundedContext.ClientAggregate;
 using GM.Identity.Sample.Domain.BoundedContext.IdentityBoundedContext.UserAggregate;
@@ -37,6 +38,30 @@ public static class SignInCredentials
             throw new ValidationException(ExceptionsResource.InvalidCredentials);
 
         return client;
+    }
+
+    /// <summary>
+    /// The user behind the first factor of a two-factor login: the ticket of a finished external sign-in when there
+    /// is one (with the provider's name), otherwise the user name and password.
+    /// </summary>
+    public static async Task<(User User, string? Provider)> AuthenticateFirstFactorAsync(
+        this IUnitOfWork unitOfWork, ISignInTicketStore tickets, string? signInTicket, string? userName, string? password,
+        Guid clientId, DateTime now, IAuthOptions settings, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(signInTicket))
+            return (await unitOfWork.AuthenticateUserAsync(userName, password, now, settings, cancellationToken), null);
+
+        var ticket = await tickets.FindAsync(signInTicket);
+        var user = ticket is null || ticket.ClientId != clientId
+            ? null
+            : await unitOfWork.UserRepository
+                .Query(true, null)
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(
+                    x => x.Id == ticket.UserId && x.IsActive && !x.IsDeleted && !x.IsHidden && !x.IsBlocked, cancellationToken);
+        return user is null
+            ? throw new ValidationException(ExceptionsResource.InvalidCredentials)
+            : (user, ticket!.Provider);
     }
 
     /// <summary>

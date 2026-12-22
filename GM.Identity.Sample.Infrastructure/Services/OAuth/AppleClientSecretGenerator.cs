@@ -30,7 +30,12 @@ public static class AppleClientSecretGenerator
         using var ecdsa = ECDsa.Create();
         ecdsa.ImportFromPem(privateKeyPem);
 
-        var securityKey = new ECDsaSecurityKey(ecdsa) { KeyId = provider.KeyId };
+        // No caching: a cached signer would keep using this key after it is disposed, and fail on the next sign-in.
+        var securityKey = new ECDsaSecurityKey(ecdsa)
+        {
+            KeyId = provider.KeyId,
+            CryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false },
+        };
         var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.EcdsaSha256);
 
         var now = DateTime.UtcNow;

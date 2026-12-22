@@ -4,6 +4,7 @@ using GM.Identity.Sample.Application.Common;
 using GM.Identity;
 using GM.Identity.Authorization;
 using GM.Identity.Oidc;
+using GM.Identity.Sample.Application.Infrastructure.Services.OAuth;
 using GM.Identity.Sample.Application.Infrastructure.Services.OTP;
 using GM.Identity.Sample.Common.Resources;
 using GM.Identity.Sample.Domain.BoundedContext.AuthorizationBoundedContext.ClientSessionAggregate;
@@ -47,6 +48,9 @@ public class AuthorizeCommand : IRequest<AuthorizeResponseDto>
     /// <summary>The PKCE code verifier proving possession of the authorization request (authorization_code grant).</summary>
     public string? CodeVerifier { get; set; }
 
+    /// <summary>The ticket of an external sign-in (<c>grant_type=two_factor</c>), instead of the user name and password.</summary>
+    public string? SignInTicket { get; set; }
+
     /// <summary>This OP's issuer (scheme+host), set by the controller; the <c>iss</c> of issued id_tokens.</summary>
     public string? Issuer { get; set; }
 }
@@ -67,6 +71,7 @@ public class AuthorizeCommandHandler(
     IOTPService otpService,
     ITotpCodeService totpService,
     IIdTokenGenerator idTokenGenerator,
+    ISignInTicketStore tickets,
     IAuthOptions options,
     IActorEstablisher actorEstablisher) : IRequestHandler<AuthorizeCommand, AuthorizeResponseDto>
 {
@@ -99,17 +104,10 @@ public class AuthorizeCommandHandler(
         // login with grant_type=two_factor + the code. With exactly one delivery method and no authenticator app
         // there is nothing to choose, so the code is sent right away.
         var twoFactorTypeIds = await unitOfWork.GetEnrolledTwoFactorTypeIdsAsync(user.Id, cancellationToken);
-        var hasTotp = await GetConfirmedTotpSecretAsync(user.Id, cancellationToken) != null;
+        var hasTotp = await unitOfWork.GetConfirmedTotpSecretAsync(user.Id, cancellationToken) != null;
         if (twoFactorTypeIds.Count > 0 || hasTotp)
         {
-            var deliveryMethods = TwoFactorDelivery.DeliveryMethods(twoFactorTypeIds);
-            TwoFactorMethod? sentVia = null;
-            if (deliveryMethods.Count == 1 && !hasTotp)
-            {
-                sentVia = deliveryMethods.Single();
-                await unitOfWork.QueueTwoFactorCodeAsync(user, sentVia.Value, cancellationToken);
-            }
-
+            var sentVia = await unitOfWork.SendOnlyTwoFactorCodeAsync(user, twoFactorTypeIds, hasTotp, cancellationToken);
             return AuthorizeResponseDto.TwoFactorChallenge(twoFactorTypeIds, hasTotp, (int?)sentVia);
         }
 
@@ -121,15 +119,16 @@ public class AuthorizeCommandHandler(
     private async Task<AuthorizeResponseDto> TwoFactorGrantAsync(
         AuthorizeCommand request, Guid clientId, DateTime now, IAuthOptions settings, CancellationToken cancellationToken)
     {
-        // Completing a 2FA login: re-verify the password (the challenge is not itself a bearer of trust),
+        // Completing a 2FA login: re-verify the password or the external sign-in's ticket (first factor),
         // require that the user really is enrolled, then validate the one-time code before issuing a session.
         if (string.IsNullOrWhiteSpace(request.Code))
             throw new ValidationException(ExceptionsResource.InvalidCredentials);
 
-        var user = await unitOfWork.AuthenticateUserAsync(request.UserName, request.Password, now, settings, cancellationToken);
+        var (user, provider) = await unitOfWork.AuthenticateFirstFactorAsync(
+            tickets, request.SignInTicket, request.UserName, request.Password, clientId, now, settings, cancellationToken);
 
         var twoFactorTypeIds = await unitOfWork.GetEnrolledTwoFactorTypeIdsAsync(user.Id, cancellationToken);
-        var totpSecret = await GetConfirmedTotpSecretAsync(user.Id, cancellationToken);
+        var totpSecret = await unitOfWork.GetConfirmedTotpSecretAsync(user.Id, cancellationToken);
         if (twoFactorTypeIds.Count == 0 && totpSecret == null)
             throw new ValidationException("This account has no second factor configured.");
 
@@ -142,10 +141,18 @@ public class AuthorizeCommandHandler(
                 && await TryVerifyOtpAsync(subject, request.Code, cancellationToken));
 
         if (!verified)
+        {
+            if (!string.IsNullOrEmpty(request.SignInTicket))
+                await tickets.CountWrongCodeAsync(request.SignInTicket);
+            throw new ValidationException(ExceptionsResource.InvalidCredentials);
+        }
+
+        // Single-use: of two requests with the same ticket, one signs in.
+        if (!string.IsNullOrEmpty(request.SignInTicket) && !await tickets.RemoveAsync(request.SignInTicket))
             throw new ValidationException(ExceptionsResource.InvalidCredentials);
 
         return await IssueUserSessionAsync(
-            user.Id, clientId, provider: null, now, settings,
+            user.Id, clientId, provider, now, settings,
             refreshExpiry: now.AddDays(settings.RefreshTokenDays), cancellationToken, issuer: request.Issuer);
     }
 
@@ -165,16 +172,6 @@ public class AuthorizeCommandHandler(
             return false; // Not a valid OTP.
         }
     }
-
-    // The user's confirmed authenticator-app (TOTP) secret, or null if they have none. A pending (unconfirmed)
-    // device never gates login.
-    private async Task<string?> GetConfirmedTotpSecretAsync(Guid userId, CancellationToken cancellationToken) =>
-        await unitOfWork.UserTotpDeviceRepository
-            .Query(false, null)
-            .IgnoreQueryFilters()
-            .Where(x => x.UserId == userId && x.IsConfirmed && x.IsActive && !x.IsDeleted && !x.IsHidden)
-            .Select(x => x.SecretBase32)
-            .FirstOrDefaultAsync(cancellationToken);
 
     private async Task<AuthorizeResponseDto> RefreshAsync(
         AuthorizeCommand request, Guid clientId, DateTime now, IAuthOptions settings, CancellationToken cancellationToken)
@@ -394,16 +391,19 @@ public record AuthorizeResponseDto(
     IReadOnlyCollection<int>? TwoFactorAuthTypeIds = null,
     string? IdToken = null,
     bool TwoFactorAuthenticatorApp = false,
-    int? TwoFactorCodeSentVia = null)
+    int? TwoFactorCodeSentVia = null,
+    string? SignInTicket = null)
 {
     /// <summary>
     /// A response that stops short of issuing tokens because the user must complete a second factor. Names the
     /// enrolled 2FA method ids (the user picks Email/SMS/WhatsApp among them), whether an authenticator app can
-    /// supply the code, and the method a code was already sent over when there was only one to choose.
+    /// supply the code, the method a code was already sent over when there was only one to choose, and after an
+    /// external sign-in the ticket to send with the code instead of a password.
     /// </summary>
     public static AuthorizeResponseDto TwoFactorChallenge(
-        IReadOnlyCollection<int> twoFactorAuthTypeIds, bool authenticatorApp, int? codeSentVia) =>
+        IReadOnlyCollection<int> twoFactorAuthTypeIds, bool authenticatorApp, int? codeSentVia, string? signInTicket = null) =>
         new(AccessToken: null, ExpiresAt: null, TokenType: "bearer",
             TwoFactorRequired: true, TwoFactorAuthTypeIds: twoFactorAuthTypeIds,
-            TwoFactorAuthenticatorApp: authenticatorApp, TwoFactorCodeSentVia: codeSentVia);
+            TwoFactorAuthenticatorApp: authenticatorApp, TwoFactorCodeSentVia: codeSentVia,
+            SignInTicket: signInTicket);
 }

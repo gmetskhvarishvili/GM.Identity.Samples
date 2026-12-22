@@ -23,6 +23,9 @@ public class ExternalAuthorizeModel
     /// <summary>The client secret.</summary>
     [Display(ResourceType = typeof(StringResource), Name = "ClientSecret")]
     public string ClientSecret { get; set; } = null!;
+    /// <summary>The PKCE verifier behind the code challenge the sign-in was started with.</summary>
+    [Display(ResourceType = typeof(StringResource), Name = "CodeVerifier")]
+    public string? CodeVerifier { get; set; }
 }
 
 public class ExternalAuthorizeModelValidator : AbstractValidator<ExternalAuthorizeModel>

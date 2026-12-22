@@ -10,6 +10,7 @@ namespace GM.Identity.Sample.Application.Accounts.Queries.GetOAuthRedirectUri;
 public class GetOAuthRedirectUriQuery : IRequest<string>
 {
     public string RedirectUri { get; set; } = null!;
+    public string? CodeChallenge { get; set; }
     public string Provider { get; set; } = null!;
 }
 
@@ -18,7 +19,7 @@ public class GetOAuthRedirectUriQueryValidator : AbstractValidator<GetOAuthRedir
     public GetOAuthRedirectUriQueryValidator()
     {
         RuleFor(x => x.Provider).NotEmpty();
-        RuleFor(x => x.Provider).NotEmpty();
+        RuleFor(x => x.RedirectUri).NotEmpty();
     }
 }
 

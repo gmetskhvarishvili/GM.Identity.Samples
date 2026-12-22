@@ -1,5 +1,6 @@
 using FluentValidation;
 using GM.Identity.Sample.Application.Common;
+using GM.Identity.Sample.Application.Infrastructure.Services.OAuth;
 using GM.Identity.Sample.Domain.Enums;
 using GM.Identity.Sample.Domain.SeedWork;
 using GM.Mediator.Contracts;
@@ -21,6 +22,10 @@ public class SendTwoFactorCodeCommand : IRequest
 {
     public string? UserName { get; set; }
     public string? Password { get; set; }
+
+    /// <summary>The ticket of an external sign-in, instead of the user name and password.</summary>
+    public string? SignInTicket { get; set; }
+
     public Guid ClientId { get; set; }
     public string ClientSecret { get; set; } = null!;
 
@@ -32,8 +37,11 @@ public class SendTwoFactorCodeCommandValidator : AbstractValidator<SendTwoFactor
 {
     public SendTwoFactorCodeCommandValidator()
     {
-        RuleFor(x => x.UserName).NotNull().NotEmpty();
-        RuleFor(x => x.Password).NotNull().NotEmpty();
+        When(x => string.IsNullOrEmpty(x.SignInTicket), () =>
+        {
+            RuleFor(x => x.UserName).NotNull().NotEmpty();
+            RuleFor(x => x.Password).NotNull().NotEmpty();
+        });
         RuleFor(x => x.ClientId).NotNull().NotEmpty();
         RuleFor(x => x.ClientSecret).NotNull().NotEmpty();
         RuleFor(x => x.TwoFactorAuthTypeId)
@@ -44,13 +52,15 @@ public class SendTwoFactorCodeCommandValidator : AbstractValidator<SendTwoFactor
 
 public class SendTwoFactorCodeCommandHandler(
     IUnitOfWork unitOfWork,
+    ISignInTicketStore tickets,
     IAuthOptions options) : IRequestHandler<SendTwoFactorCodeCommand>
 {
     public async Task Handle(SendTwoFactorCodeCommand request, CancellationToken cancellationToken)
     {
         await unitOfWork.AuthenticateClientAsync(request.ClientId, request.ClientSecret, cancellationToken);
-        var user = await unitOfWork.AuthenticateUserAsync(
-            request.UserName, request.Password, DateTime.UtcNow, options, cancellationToken);
+        var (user, _) = await unitOfWork.AuthenticateFirstFactorAsync(
+            tickets, request.SignInTicket, request.UserName, request.Password, request.ClientId, DateTime.UtcNow, options,
+            cancellationToken);
 
         // Only to a method the user enrolled in: the choice is among their own second factors, not any contact.
         var enrolled = await unitOfWork.GetEnrolledTwoFactorTypeIdsAsync(user.Id, cancellationToken);

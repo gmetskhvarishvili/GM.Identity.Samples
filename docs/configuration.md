@@ -90,6 +90,27 @@ One block per provider (`Google`, `Microsoft`, `LinkedIn`, `Apple`, `Facebook`).
 | `SecretKind` | `Static` or `AppleJwt` (Apple signs a client-secret JWT with `TeamId` + `KeyId`). |
 | `AdditionalAuthorizationParameters` | Extra query params (e.g. `access_type=offline`). |
 
+The provider name in a URL matches in any case. Accounts are matched by email, so an email is accepted only when the
+provider says it is verified (`email_verified`), or when `EmailIsAlwaysVerified` is set for a provider that never says
+so (Facebook). An existing account is used only if its own email is confirmed.
+
+### `ExternalLogin` — external sign-in from an app (`ExternalLoginOptions`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `CallbackUrl` | `http://localhost:5000/connect/external/callback` | Public address of the callback, through the gateway. Register exactly this one with every provider. |
+| `ReturnUris` | `helpio://auth/callback` | App addresses the callback may return to. |
+
+Setting a provider up:
+
+| Provider | Where | What to configure here |
+|---|---|---|
+| Google | Google Cloud Console → Credentials → OAuth client of type **Web application**; add `CallbackUrl` as a redirect URI. | `OAuth:Google:ClientId`, `ClientSecret` |
+| Facebook | Meta for Developers → app with Facebook Login; add `CallbackUrl` to Valid OAuth Redirect URIs (localhost works by itself in development mode) and the `email` permission. | `OAuth:Facebook:ClientId`, `ClientSecret` |
+| Apple | Apple Developer (paid) → Services ID with Sign in with Apple, plus a key. Needs a public https `CallbackUrl`; localhost is refused. | `OAuth:Apple:ClientId` (the Services ID), `TeamId`, `KeyId`, `PrivateKey` (contents of the .p8 file) |
+
+Keep them all in `appsecrets.json`.
+
 ### `ApiServices:OTPAPIService` — HTTP client to the OTP service
 
 Resilience is configured declaratively (`GM.HttpClient`).

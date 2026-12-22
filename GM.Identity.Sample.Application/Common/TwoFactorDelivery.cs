@@ -33,6 +33,36 @@ public static class TwoFactorDelivery
             .Select(x => x.TwoFactorAuthTypeId)
             .ToListAsync(cancellationToken);
 
+    /// <summary>
+    /// The user's confirmed authenticator-app (TOTP) secret, or null if they have none. A pending (unconfirmed)
+    /// device never gates login.
+    /// </summary>
+    public static async Task<string?> GetConfirmedTotpSecretAsync(
+        this IUnitOfWork unitOfWork, Guid userId, CancellationToken cancellationToken) =>
+        await unitOfWork.UserTotpDeviceRepository
+            .Query(false, null)
+            .IgnoreQueryFilters()
+            .Where(x => x.UserId == userId && x.IsConfirmed && x.IsActive && !x.IsDeleted && !x.IsHidden)
+            .Select(x => x.SecretBase32)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// Sends the code right away when there is nothing to choose (one delivery method, no authenticator app) and
+    /// returns that method; null when the user has to pick.
+    /// </summary>
+    public static async Task<TwoFactorMethod?> SendOnlyTwoFactorCodeAsync(
+        this IUnitOfWork unitOfWork, User user, IReadOnlyCollection<int> enrolledTypeIds, bool hasAuthenticatorApp,
+        CancellationToken cancellationToken)
+    {
+        var methods = DeliveryMethods(enrolledTypeIds);
+        if (methods.Count != 1 || hasAuthenticatorApp)
+            return null;
+
+        var method = methods.Single();
+        await unitOfWork.QueueTwoFactorCodeAsync(user, method, cancellationToken);
+        return method;
+    }
+
     /// <summary>The enrolled methods that can deliver a code (Email, SMS, WhatsApp).</summary>
     public static IReadOnlyCollection<TwoFactorMethod> DeliveryMethods(IEnumerable<int> enrolledTypeIds) =>
         enrolledTypeIds

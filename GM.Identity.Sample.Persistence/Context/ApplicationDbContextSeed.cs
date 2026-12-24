@@ -211,26 +211,31 @@ public class ApplicationDbContextSeed
             // 7) Consent documents (Terms of Service + Privacy Policy) the app requires users to accept. Seeded
             // as mandatory so the consent gate (Auth:EnforceConsent) has something to enforce. The seeded admin
             // is auto-accepted for the current versions so it is never locked out of its own instance.
+            // The Cancellation Policy is only there to be read: a mandatory one would stop every user to accept it.
             if (seedConsentDocuments)
             {
                 var documents = new[]
                 {
                     (ConsentType: "TermsOfService", Title: "Terms of Service",
-                        Content: "The sample Terms of Service. Replace with your real document.", Version: "1.0"),
+                        Content: "The sample Terms of Service. Replace with your real document.", Version: "1.0", IsMandatory: true),
                     (ConsentType: "PrivacyPolicy", Title: "Privacy Policy",
-                        Content: "The sample Privacy Policy. Replace with your real document.", Version: "1.0"),
+                        Content: "The sample Privacy Policy. Replace with your real document.", Version: "1.0", IsMandatory: true),
+                    (ConsentType: "CancellationPolicy", Title: "Cancellation Policy",
+                        Content: "The sample Cancellation Policy. Replace with your real document.", Version: "1.0", IsMandatory: false),
                 };
 
-                foreach (var (consentType, title, content, version) in documents)
+                foreach (var (consentType, title, content, version, isMandatory) in documents)
                 {
                     var exists = await context.Set<ConsentDocument>()
                         .AnyAsync(d => d.ConsentType == consentType && !d.IsDeleted, cancellationToken);
                     if (!exists)
                     {
                         await context.Set<ConsentDocument>().AddAsync(
-                            ConsentDocument.Create(consentType, title, content, version, isMandatory: true), cancellationToken);
+                            ConsentDocument.Create(consentType, title, content, version, isMandatory), cancellationToken);
                         await context.SaveChangesAsync(cancellationToken);
                     }
+
+                    if (!isMandatory) continue;
 
                     var adminAccepted = await context.Set<UserConsent>().IgnoreQueryFilters()
                         .AnyAsync(c => c.UserId == adminUser.Id && c.ConsentType == consentType

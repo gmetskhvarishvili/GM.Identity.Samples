@@ -16,6 +16,8 @@ using Xunit;
 
 using System;
 using System.Linq;
+using System.Net;
+using System.Net.Http.Json;
 using System.Threading.Tasks;
 
 namespace GM.Identity.Sample.Tests;
@@ -175,6 +177,34 @@ public sealed class ConsentDocumentsEndToEndTests : IAsyncLifetime
         using var scope = _factory.Services.CreateScope();
         var page = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(query);
         return page.Items.Select(d => d.Version ?? string.Empty).ToArray();
+    }
+
+    [Fact]
+    public async Task Anyone_can_read_the_current_version_and_only_that_one()
+    {
+        if (!_infraReady) return;
+
+        await CreateAsync("v2");
+        var client = _factory.CreateClient(); // no token
+
+        var document = await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/v1/ConsentDocuments/Current/{_consentType}");
+        Assert.Equal("v2", document.GetProperty("version").GetString());
+        Assert.Equal("body v2", document.GetProperty("content").GetString());
+
+        var unknown = await client.GetAsync($"/api/v1/ConsentDocuments/Current/{Guid.NewGuid():N}");
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        var list = await client.GetAsync("/api/v1/ConsentDocuments");
+        Assert.Equal(HttpStatusCode.Unauthorized, list.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_seeded_cancellation_policy_is_readable_but_never_has_to_be_accepted()
+    {
+        if (!_infraReady) return;
+
+        var response = await _factory.CreateClient().GetAsync("/api/v1/ConsentDocuments/Current/CancellationPolicy");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain(await PendingAsync(), p => p.ConsentType == "CancellationPolicy");
     }
 
     [Fact]

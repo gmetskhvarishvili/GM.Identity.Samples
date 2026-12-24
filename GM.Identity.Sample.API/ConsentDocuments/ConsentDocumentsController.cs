@@ -7,8 +7,10 @@ using GM.Identity.Sample.Application.ConsentDocuments.Commands.CreateConsentDocu
 using GM.Identity.Sample.Application.ConsentDocuments.Commands.DeleteConsentDocument;
 using GM.Identity.Sample.Application.ConsentDocuments.Queries.GetConsentDocumentDetails;
 using GM.Identity.Sample.Application.ConsentDocuments.Queries.GetConsentDocumentsList;
+using GM.Identity.Sample.Application.ConsentDocuments.Queries.GetCurrentConsentDocument;
 using GM.Identity.Sample.Domain.SeedWork;
 using Mapster;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
@@ -109,6 +111,21 @@ public class ConsentDocumentsController : BaseController
             response.LastKeyProperty, response.LastKeyValue, response.HasMore);
         return Ok(result);
     }
+
+    /// <summary>
+    /// Get the current version of a document by its type. Open to anyone: people read the terms before they sign up.
+    /// </summary>
+    /// <param name="consentType">The document type, e.g. <c>TermsOfService</c></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>The current version, with its text</returns>
+    [AllowAnonymous]
+    [HttpGet("Current/{consentType}", Name = nameof(GetCurrentConsentDocument))]
+    [ProducesResponseType(typeof(CurrentConsentDocumentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(string), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetCurrentConsentDocument(
+        [FromRoute] string consentType,
+        CancellationToken cancellationToken)
+        => Ok(await Mediator.Send(new GetCurrentConsentDocumentQuery { ConsentType = consentType }, cancellationToken));
 
     /// <summary>
     /// Get Consent Document Details

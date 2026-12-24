@@ -39,6 +39,7 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
     private const string GoogleClientId = "google-test-client";
     private const string AppleClientId = "apple-test-client";
     private const string AppUri = "helpio://auth/callback";
+    private const string SignInOnlyAppUri = "helpio-specialist://auth/callback";
     private const string CallbackUrl = "http://localhost:5000/connect/external/callback";
     private const string Password = "Correct123!";
 
@@ -104,6 +105,23 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
         var events = await InDatabaseAsync(db => db.Set<OutboxMessage>()
             .CountAsync(x => x.UserId == user.Id && x.EventType.Contains(nameof(UserRegisteredIntegrationEvent))));
         Assert.Equal(1, events);
+    }
+
+    [Fact]
+    public async Task A_sign_in_only_app_takes_people_with_an_account_and_makes_no_new_ones()
+    {
+        if (!_infraReady) return;
+        _provider.SignsIn("google", _email);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await CompleteAsync("google", SignInOnlyAppUri)).StatusCode);
+        Assert.False(await InDatabaseAsync(db => db.Set<User>().IgnoreQueryFilters().AnyAsync(u => u.Email == _email)));
+
+        // Nor by finishing it as the other app's sign-in.
+        var (state, verifier) = await StartAsync("google", SignInOnlyAppUri);
+        Assert.False((await ExchangeAsync("google", state, verifier)).IsSuccessStatusCode);
+
+        await AddUserAsync(isEmailConfirmed: true);
+        Assert.True((await CompleteAsync("google", SignInOnlyAppUri)).IsSuccessStatusCode);
     }
 
     [Fact]
@@ -259,13 +277,13 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
         Assert.False(await tickets.RemoveAsync(ticket));
     }
 
-    private async Task<(string State, string Verifier)> StartAsync(string provider)
+    private async Task<(string State, string Verifier)> StartAsync(string provider, string appUri = AppUri)
     {
         var verifier = PkceHelper.GenerateCodeVerifier();
         var response = await _factory.CreateClient().GetAsync(QueryHelpers.AddQueryString($"/connect/external/{provider}",
             new Dictionary<string, string?>
             {
-                ["RedirectUri"] = AppUri, ["CodeChallenge"] = PkceHelper.GenerateCodeChallenge(verifier),
+                ["RedirectUri"] = appUri, ["CodeChallenge"] = PkceHelper.GenerateCodeChallenge(verifier),
             }));
         await response.ShouldBeOkAsync();
         var url = await response.Content.ReadAsStringAsync();
@@ -274,16 +292,16 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
         return (query["state"], verifier);
     }
 
-    private Task<HttpResponseMessage> ExchangeAsync(string provider, string state, string verifier) =>
+    private Task<HttpResponseMessage> ExchangeAsync(string provider, string state, string verifier, string appUri = AppUri) =>
         _factory.CreateClient().PostAsJsonAsync($"/connect/external/{provider}/token", new
         {
-            code = "provider-code", state, redirectUri = AppUri, codeVerifier = verifier, clientId = ClientId, clientSecret = ClientSecret,
+            code = "provider-code", state, redirectUri = appUri, codeVerifier = verifier, clientId = ClientId, clientSecret = ClientSecret,
         });
 
-    private async Task<HttpResponseMessage> CompleteAsync(string provider)
+    private async Task<HttpResponseMessage> CompleteAsync(string provider, string appUri = AppUri)
     {
-        var (state, verifier) = await StartAsync(provider);
-        return await ExchangeAsync(provider, state, verifier);
+        var (state, verifier) = await StartAsync(provider, appUri);
+        return await ExchangeAsync(provider, state, verifier, appUri);
     }
 
     private async Task<TokenResponse> SignInAsync(string provider)
@@ -328,6 +346,7 @@ public sealed class ExternalSignInEndToEndTests : IAsyncLifetime
         {
             using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
             // Set here, or a developer's own appsecrets.json would decide them.
+            WithConfig("ExternalLogin:SignInOnlyReturnUris:0", SignInOnlyAppUri);
             WithConfig("OAuth:Google:ClientId", GoogleClientId);
             WithConfig("OAuth:Apple:ClientId", AppleClientId);
             WithConfig("OAuth:Apple:PrivateKey", key.ExportPkcs8PrivateKeyPem());

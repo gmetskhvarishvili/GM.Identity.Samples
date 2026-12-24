@@ -128,6 +128,9 @@ public class ExternalAuthorizeCommandHandler(
     // First sign-in: an account whose password nobody knows. The user can set their own later (UpdateUserPasswordInit).
     private async Task<User> RegisterAsync(ExternalIdentity identity, CancellationToken cancellationToken)
     {
+        if (!identity.CanRegister)
+            throw new ValidationException("There is no account with this email, and this app doesn't create accounts.");
+
         var user = User.Create(identity.Email, identity.Email, null);
         var (hash, salt) = PasswordHasher.Hash(TokenGenerator.Generate());
         user.SetUnknownPassword(hash, salt);

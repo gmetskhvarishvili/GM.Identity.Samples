@@ -14,4 +14,5 @@ public class CompleteExternalLoginDto
 
 /// <summary>The person the provider signed in. The email is one the provider has verified.</summary>
 /// <param name="Provider">The provider's configuration key, e.g. <c>Google</c>.</param>
-public record ExternalIdentity(string Provider, string Email, string? FirstName, string? LastName);
+/// <param name="CanRegister">False when the sign-in came from an app that takes existing accounts only.</param>
+public record ExternalIdentity(string Provider, string Email, string? FirstName, string? LastName, bool CanRegister);

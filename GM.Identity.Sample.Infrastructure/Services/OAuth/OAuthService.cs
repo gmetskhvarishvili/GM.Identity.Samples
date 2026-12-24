@@ -49,7 +49,8 @@ public class OAuthService(
 
         // An app's own address can't be registered with a provider: it goes through our callback, and since
         // another app could claim the same scheme, the caller must bind the sign-in to a secret only it holds.
-        var isApp = _externalLogin.ReturnUris.Contains(request.RedirectUri, StringComparer.Ordinal);
+        var isApp = _externalLogin.ReturnUris.Contains(request.RedirectUri, StringComparer.Ordinal)
+                    || IsSignInOnly(request.RedirectUri);
         if (isApp && string.IsNullOrWhiteSpace(request.CodeChallenge))
             throw new ValidationException("A code challenge is required to sign in from an app.");
         if (isApp && string.IsNullOrWhiteSpace(_externalLogin.CallbackUrl))
@@ -116,8 +117,12 @@ public class OAuthService(
         if (!profile.IsEmailVerified && !provider.EmailIsAlwaysVerified)
             throw new ValidationException($"The email address on this {name} account is not verified.");
 
-        return new ExternalIdentity(name, profile.Email, profile.FirstName, profile.LastName);
+        return new ExternalIdentity(
+            name, profile.Email, profile.FirstName, profile.LastName, CanRegister: !IsSignInOnly(login.RedirectUri));
     }
+
+    private bool IsSignInOnly(string redirectUri) =>
+        _externalLogin.SignInOnlyReturnUris.Contains(redirectUri, StringComparer.Ordinal);
 
     // The sign-in between the redirect and its completion. ProviderRedirectUri is what the provider was told (and must
     // be told again with the code); RedirectUri is what the caller asked for.

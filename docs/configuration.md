@@ -99,8 +99,8 @@ so (Facebook). An existing account is used only if its own email is confirmed.
 | Key | Default | Meaning |
 |---|---|---|
 | `CallbackUrl` | `http://localhost:5000/connect/external/callback` | Public address of the callback, through the gateway. Register exactly this one with every provider. |
-| `ReturnUris` | `helpio://auth/callback` | App addresses the callback may return to. |
-| `SignInOnlyReturnUris` | `helpio-specialist://auth/callback` | The same for apps nobody can sign up in: whoever has no account is refused instead of getting one. |
+| `ReturnUris` | `helpio://auth/callback`, `helpio-specialist://auth/callback` | App addresses the callback may return to. |
+| `SignInOnlyReturnUris` | none | The same for apps nobody can sign up in: whoever has no account is refused instead of getting one. |
 
 Setting a provider up:
 
